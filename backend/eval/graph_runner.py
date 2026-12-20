@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from time import perf_counter
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 from langgraph.checkpoint.memory import InMemorySaver
@@ -46,7 +46,7 @@ def build_timed_graph(phase_ms: dict[str, float]) -> CompiledStateGraph[AgentSta
     async def compile_report_w(state: AgentState) -> dict[str, Any]:
         return await _time("compile_report", compile_report, state)
 
-    g: StateGraph = StateGraph(AgentState)
+    g: StateGraph[AgentState] = StateGraph(AgentState)
     g.add_node("extract_all", extract_all_w)
     g.add_node("plan_validations", plan_validations_w)
     g.add_node("execute_tool", execute_tool_w)
@@ -87,7 +87,7 @@ def classify_termination(final: AgentState) -> str:
 
 async def run_agent_session(
     session_id: str, raw_texts: dict[str, str]
-) -> tuple[AgentState, dict[str, float]]:  # noqa: E501
+) -> tuple[AgentState, dict[str, float]]:
     """Run the full graph with Mongo mirror disabled; return final state and phase timings (ms)."""
     phase_ms: dict[str, float] = {}
     state = make_initial_state(session_id, raw_texts)
@@ -96,5 +96,8 @@ async def run_agent_session(
         return_value=MagicMock(),
     ):
         app = build_timed_graph(phase_ms)
-        final = await app.ainvoke(state, {"configurable": {"thread_id": session_id}})
+        final = cast(
+            AgentState,
+            await app.ainvoke(state, {"configurable": {"thread_id": session_id}}),
+        )
     return final, phase_ms

@@ -37,7 +37,7 @@ class LatencySuite(EvalSuite):
             except Exception as exc:
                 per.append(
                     ScenarioResult(scenario_id=tagged.scenario_id, details={"error": str(exc)})
-                )  # noqa: E501
+                )
                 continue
             totals.append(float(final.get("elapsed_ms", 0)))
             extract_ms.append(phase.get("extract_all", 0.0))

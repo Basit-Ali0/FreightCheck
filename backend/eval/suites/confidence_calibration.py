@@ -86,7 +86,7 @@ class ConfidenceCalibrationSuite(EvalSuite):
             except Exception as exc:
                 per.append(
                     ScenarioResult(scenario_id=tagged.scenario_id, details={"error": str(exc)})
-                )  # noqa: E501
+                )
                 continue
             ext_out = pack["extract"]
             if ext_out.get("error"):
@@ -94,7 +94,7 @@ class ConfidenceCalibrationSuite(EvalSuite):
                     ScenarioResult(
                         scenario_id=tagged.scenario_id, details={"error": ext_out["error"]}
                     )
-                )  # noqa: E501
+                )
                 continue
             extracted = ext_out.get("extracted_fields", {})
             conf = ext_out.get("extraction_confidence", {})

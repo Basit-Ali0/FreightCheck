@@ -124,7 +124,7 @@ def _random_truth(seed: int) -> ShipmentTruth:
         net = round(rng.uniform(10.0, 5000.0), 2)
         items.append(
             LineItemTruth(description=desc, quantity=qty, unit_price=unit, net_weight_kg=net)
-        )  # noqa: E501
+        )
     total_qty = sum(li.quantity for li in items)
     total_value = round(sum(li.quantity * li.unit_price for li in items), 2)
     total_packages = max(1, total_qty // rng.randint(2, 8))
@@ -176,7 +176,7 @@ def truth_with_line_items(seed: int, count: int) -> ShipmentTruth:
         net = round(50.0 + i * 3.7, 2)
         items.append(
             LineItemTruth(description=desc, quantity=qty, unit_price=unit, net_weight_kg=net)
-        )  # noqa: E501
+        )
     total_qty = sum(li.quantity for li in items)
     total_value = round(sum(li.quantity * li.unit_price for li in items), 2)
     total_packages = max(1, total_qty // 5)
@@ -296,7 +296,7 @@ def _render_canvas(lines: list[str], seed: int) -> bytes:  # noqa: ARG001
 
 def _lines_from_doc(
     title: str, fields: dict[str, Any], rng: Random, low_quality: bool
-) -> list[str]:  # noqa: E501
+) -> list[str]:
     lines = [title, "===", ""]
     for key in sorted(fields.keys()):
         val = fields[key]

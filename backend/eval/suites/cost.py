@@ -36,7 +36,7 @@ class CostSuite(EvalSuite):
             except Exception as exc:
                 per.append(
                     ScenarioResult(scenario_id=tagged.scenario_id, details={"error": str(exc)})
-                )  # noqa: E501
+                )
                 continue
             t = float(final.get("tokens_used", 0))
             tokens.append(t)

@@ -55,7 +55,7 @@ def values_equal(truth: Any, extracted: Any) -> bool:  # noqa: PLR0911, PLR0912
         if truth and isinstance(truth[0], str):
             return {normalize_string(x) for x in truth} == {
                 normalize_string(str(x)) for x in extracted
-            }  # noqa: E501
+            }
         return all(values_equal(t, e) for t, e in zip(truth, extracted, strict=True))
     if isinstance(truth, dict) and isinstance(extracted, dict):
         if set(truth.keys()) != set(extracted.keys()):
@@ -90,7 +90,7 @@ def truth_to_extracted_shape(truth: Any) -> dict[str, Any]:
             "description": li["description"],
             "quantity": li["quantity"],
             "unit_price": li["unit_price"],
-        }  # noqa: E501
+        }
         for li in d["line_items"]
     ]
     pl_li = [
