@@ -8,7 +8,9 @@ import os
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
+from eval.budget import CostBudget, EvalCostCapExceeded
 from eval.datasets import (
     TaggedScenario,
     build_confidence_calibration_dataset,
@@ -33,6 +35,7 @@ from eval.suites.latency import LatencySuite
 from eval.suites.mismatch_detection import MismatchDetectionSuite
 from eval.suites.trajectory_correctness import TrajectoryCorrectnessSuite
 from freightcheck.agent import prompts
+from freightcheck.services import gemini
 
 SNAPSHOT_SUITES = frozenset({"extraction_accuracy", "grounding", "injection_defence"})
 
@@ -67,6 +70,12 @@ def _parse_args() -> argparse.Namespace:
         type=int,
         default=None,
         help="Cap scenarios per suite (development / smoke testing).",
+    )
+    p.add_argument(
+        "--max-cost-usd",
+        type=float,
+        default=None,
+        help="Stop cleanly and mark the run incomplete when estimated cost reaches this cap.",
     )
     return p.parse_args()
 
@@ -114,27 +123,53 @@ def main() -> int:
         save_snapshots=args.save_snapshots,
         output_dir=str(out),
     )
+    budget = CostBudget(args.max_cost_usd)
+    original_call_gemini = gemini.call_gemini
 
-    async def _runner() -> list[SuiteResult]:
-        results: list[SuiteResult] = []
+    async def tracked_call_gemini(*call_args: Any, **call_kwargs: Any) -> tuple[Any, int]:
+        budget.check()
+        parsed, tokens = await original_call_gemini(*call_args, **call_kwargs)
+        budget.record(tokens)
+        return parsed, tokens
+
+    results: list[SuiteResult] = []
+    incomplete = False
+    failure_reason: str | None = None
+
+    async def _runner() -> None:
         for name, cls, fn in selected:
             r = await _run_suite(name, cls, fn, ctx, args.limit)
             results.append(r)
             write_suite_reports(out, r)
             write_per_scenario(out, r.suite, r.per_scenario)
-        return results
 
-    suite_results = asyncio.run(_runner())
-    write_summary(
+    setattr(gemini, "call_gemini", tracked_call_gemini)  # noqa: B010
+    try:
+        asyncio.run(_runner())
+    except EvalCostCapExceeded as exc:
+        incomplete = True
+        failure_reason = str(exc)
+    finally:
+        gemini.call_gemini = original_call_gemini
+
+    has_regression = write_summary(
         out,
         git_sha=git_sha(),
         prompt_versions=dict(prompts.PROMPT_VERSIONS),
-        suite_results=suite_results,
+        suite_results=results,
         baseline_dir=baseline,
+        incomplete=incomplete,
+        cost_usd_total=budget.cost_usd,
+        max_cost_usd=args.max_cost_usd,
+        failure_reason=failure_reason,
     )
-    overall = all(r.passed for r in suite_results)
+    overall = all(r.passed for r in results) and not incomplete and not has_regression
     print(f"Wrote reports under {out}")  # noqa: T201
     print(f"overall_passed={overall}")  # noqa: T201
+    if incomplete:
+        print(f"incomplete=true reason={failure_reason}")  # noqa: T201
+    if has_regression:
+        print("regression=true")  # noqa: T201
     return 0 if overall else 1
 
 
