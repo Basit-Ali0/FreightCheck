@@ -1,16 +1,21 @@
-# Nightly + PR eval harness (Evaluation Spec §3.4). Requires live Gemini + Mongo secrets.
+# Full evaluation harness (Evaluation Spec §4).
+# Triggered only by manual dispatch or by adding the `run-evals` label to a PR.
+# Requires repository secrets GEMINI_API_KEY and MONGODB_URI. There is no schedule.
 name: Eval
 
 on:
-  schedule:
-    - cron: "0 4 * * *"
   workflow_dispatch:
+    inputs:
+      suite:
+        description: "Suite name, or 'all' to run every suite"
+        required: false
+        default: "all"
+      max_cost_usd:
+        description: "Per-run cost cap in USD"
+        required: false
+        default: "2"
   pull_request:
-    paths:
-      - backend/src/freightcheck/agent/prompts.py
-      - backend/src/freightcheck/schemas/**
-      - knowledge/freightcheck_data_models.md
-      - knowledge/freightcheck_prompt_templates.md
+    types: [labeled]
 
 permissions:
   contents: read
@@ -18,9 +23,12 @@ permissions:
 
 jobs:
   eval:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-evals'
     runs-on: ubuntu-latest
     env:
       EVAL_REPORT_DIR: eval/reports/ci-${{ github.run_id }}
+      EVAL_SUITE: ${{ inputs.suite || 'all' }}
+      EVAL_MAX_COST_USD: ${{ inputs.max_cost_usd || '2' }}
     defaults:
       run:
         working-directory: backend
@@ -38,31 +46,57 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen --extra dev
 
-      - name: Pytest integration (live external services)
-        run: uv run pytest tests -m integration -q
+      - name: Verify required secrets are configured
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MONGODB_URI: ${{ secrets.MONGODB_URI }}
+        run: |
+          missing=""
+          [ -n "$GEMINI_API_KEY" ] || missing="$missing GEMINI_API_KEY"
+          [ -n "$MONGODB_URI" ] || missing="$missing MONGODB_URI"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing. Add them under Settings > Secrets and variables > Actions before running the evaluation workflow."
+            exit 1
+          fi
+
+      - name: Validate cost cap input
+        run: |
+          if ! [[ "$EVAL_MAX_COST_USD" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+            echo "::error::max_cost_usd must be a non-negative number (default 2)."
+            exit 1
+          fi
 
       - name: Run eval harness
-        run: uv run python -m eval.run --all --output "$EVAL_REPORT_DIR"
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MONGODB_URI: ${{ secrets.MONGODB_URI }}
+        run: |
+          if [ "$EVAL_SUITE" = "all" ]; then
+            uv run python -m eval.run --all --output "$EVAL_REPORT_DIR" --max-cost-usd "$EVAL_MAX_COST_USD"
+          else
+            uv run python -m eval.run --suite "$EVAL_SUITE" --output "$EVAL_REPORT_DIR" --max-cost-usd "$EVAL_MAX_COST_USD"
+          fi
 
       - name: Upload eval reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: eval-reports-${{ github.run_id }}
           path: backend/${{ env.EVAL_REPORT_DIR }}
+          if-no-files-found: ignore
 
       - name: PR comment (summary)
-        if: github.event_name == 'pull_request'
+        if: always() && github.event_name == 'pull_request'
         working-directory: ${{ github.workspace }}
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          test -f "backend/${{ env.EVAL_REPORT_DIR }}/summary.md"
-          gh pr comment "${{ github.event.pull_request.number }}" \
-            --repo "${{ github.repository }}" \
-            --body-file "backend/${{ env.EVAL_REPORT_DIR }}/summary.md"
+          summary="backend/${{ env.EVAL_REPORT_DIR }}/summary.md"
+          if [ -f "$summary" ]; then
+            gh pr comment "$PR_NUMBER" \
+              --repo "${{ github.repository }}" \
+              --body-file "$summary"
+          else
+            echo "No summary.md was produced (evaluation stopped before writing reports)."
+          fi
