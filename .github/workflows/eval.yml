@@ -29,6 +29,9 @@ jobs:
       EVAL_REPORT_DIR: eval/reports/ci-${{ github.run_id }}
       EVAL_SUITE: ${{ inputs.suite || 'all' }}
       EVAL_MAX_COST_USD: ${{ inputs.max_cost_usd || '2' }}
+      # gemini-2.5-flash is no longer available to new users. Model ids are
+      # configuration; set a repository variable GEMINI_MODEL to override.
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
     defaults:
       run:
         working-directory: backend
