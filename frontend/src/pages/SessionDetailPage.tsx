@@ -1,49 +1,22 @@
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect } from "react";
+import { useParams } from "react-router-dom";
 
-import { POLL_TIMEOUT_CODE } from "@/api/client";
 import { useToast } from "@/components/Toast";
 import { ErrorDisplay } from "@/components/session/ErrorDisplay";
 import { ProcessingView } from "@/components/session/ProcessingView";
 import { ReportView } from "@/components/session/ReportView";
-import { usePollSession } from "@/hooks/usePollSession";
-
-const sessionPollToastKeys = new Set<string>();
-
-function clearPollToastsForSession(sessionId: string) {
-  for (const k of [...sessionPollToastKeys]) {
-    if (k.startsWith(`${sessionId}:`)) {
-      sessionPollToastKeys.delete(k);
-    }
-  }
-}
+import { useStreamSession } from "@/hooks/useStreamSession";
 
 export function SessionDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { pushError } = useToast();
-  const [refreshKey, setRefreshKey] = useState(0);
-  const { session, trajectory, error, loading, notFound } = usePollSession(id, { refreshKey });
+  const { session, trajectory, error, loading, notFound, resolve, resolved } =
+    useStreamSession(id);
 
   useEffect(() => {
-    if (!error || !id) return;
-    const dedupeKey = `${id}:${error.code}:${error.detail}`;
-    if (sessionPollToastKeys.has(dedupeKey)) return;
-    sessionPollToastKeys.add(dedupeKey);
-
-    if (error.code === POLL_TIMEOUT_CODE) {
-      pushError(error.detail, {
-        action: {
-          label: "Refresh",
-          onClick: () => {
-            clearPollToastsForSession(id);
-            setRefreshKey((k) => k + 1);
-          },
-        },
-      });
-      return;
-    }
+    if (!error) return;
     pushError(error.detail);
-  }, [error, id, pushError]);
+  }, [error, pushError]);
 
   if (!id) {
     return (
@@ -59,16 +32,7 @@ export function SessionDetailPage() {
   }
 
   if (error && !session) {
-    return (
-      <ErrorDisplay
-        variant="session_load_failed"
-        error={error}
-        onRetry={() => {
-          clearPollToastsForSession(id);
-          setRefreshKey((k) => k + 1);
-        }}
-      />
-    );
+    return <ErrorDisplay variant="session_load_failed" error={error} />;
   }
 
   if (loading && !session) {
@@ -81,19 +45,6 @@ export function SessionDetailPage() {
 
   if (!session) {
     return <ErrorDisplay variant="session_unavailable" />;
-  }
-
-  if (error) {
-    return (
-      <div className="space-y-4">
-        <ErrorDisplay variant="polling_paused" error={error} />
-        <p className="text-center text-sm text-slate-600">
-          <Link to="/sessions" className="font-medium text-slate-900 underline">
-            Back to sessions
-          </Link>
-        </p>
-      </div>
-    );
   }
 
   if (session.status === "failed") {
@@ -111,7 +62,14 @@ export function SessionDetailPage() {
   }
 
   if (session.status === "awaiting_review") {
-    return <ReportView session={session} showReviewBanner />;
+    return (
+      <ReportView
+        session={session}
+        showReviewBanner
+        onResolveReview={resolved ? undefined : resolve}
+        resolvingReview={resolved}
+      />
+    );
   }
 
   return <ReportView session={session} />;

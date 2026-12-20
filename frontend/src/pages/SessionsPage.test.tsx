@@ -26,7 +26,7 @@ describe("SessionsPage", () => {
     expect(screen.getByText(/No sessions yet/i)).toBeInTheDocument();
   });
 
-  it("renders table after refresh when data exists", async () => {
+  it("renders explicit zero-findings pills for complete sessions", async () => {
     const row: SessionSummary = {
       session_id: "abcdefgh-ijklmnop-qrst",
       status: "complete",
@@ -47,7 +47,7 @@ describe("SessionsPage", () => {
       </MemoryRouter>,
     );
     await waitFor(() => expect(screen.getByRole("table")).toBeInTheDocument());
-    expect(screen.getByText("abcdefgh…")).toBeInTheDocument();
+    expect(screen.getByText("abcdefgh...")).toBeInTheDocument();
   });
 
   it("refresh triggers another fetch", async () => {

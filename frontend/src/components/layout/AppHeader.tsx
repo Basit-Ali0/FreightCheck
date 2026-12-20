@@ -1,25 +1,18 @@
-import { Link, NavLink } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 export function AppHeader() {
   return (
-    <header className="border-b border-slate-200 bg-white">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-6">
-        <Link to="/" className="text-lg font-semibold tracking-tight text-slate-900">
+    <nav className="bg-background text-primary w-full border-b border-border-muted flex justify-between items-center h-16 px-gutter sticky top-0 z-50">
+      <div className="flex items-center gap-4">
+        <Link to="/" className="font-headline-sm text-headline-sm font-bold tracking-tighter text-on-surface">
           FreightCheck
         </Link>
-        <nav className="flex items-center gap-4 text-sm">
-          <NavLink
-            to="/sessions"
-            className={({ isActive }) =>
-              isActive
-                ? "font-medium text-slate-900"
-                : "text-slate-600 hover:text-slate-900"
-            }
-          >
-            Sessions
-          </NavLink>
-        </nav>
       </div>
-    </header>
+      <div className="flex items-center gap-4">
+        <Link to="/sessions" className="font-label-lg text-label-lg uppercase hover:text-nothing-red transition-colors transition-all duration-150 active:scale-95 text-on-surface-variant p-2">
+          Sessions
+        </Link>
+      </div>
+    </nav>
   );
 }

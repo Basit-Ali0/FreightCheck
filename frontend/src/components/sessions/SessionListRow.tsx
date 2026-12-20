@@ -1,98 +1,108 @@
-import { Link } from "react-router-dom";
-
+import { useNavigate } from "react-router-dom";
 import type { SessionSummary, SessionStatus } from "@/types";
-
 import { formatAbsolute, formatRelative } from "@/lib/time";
 
-function statusBadgeClass(status: SessionStatus): string {
+function StatusIndicator({ status }: { status: SessionStatus }) {
+  let circleClass = "w-2 h-2 rounded-full border border-on-surface";
+  let labelClass = "font-label-md text-label-md uppercase";
+  let label = status.toUpperCase();
+
   switch (status) {
-    case "processing":
-      return "bg-status-processing/15 text-status-processing border-status-processing/30";
-    case "complete":
-      return "bg-status-complete/15 text-status-complete border-status-complete/30";
     case "failed":
-      return "bg-status-failed/15 text-status-failed border-status-failed/30";
+      circleClass = "w-2 h-2 rounded-full bg-nothing-red";
+      labelClass = "font-label-md text-label-md uppercase text-nothing-red";
+      break;
+    case "complete":
+      circleClass = "w-2 h-2 rounded-full bg-on-surface";
+      labelClass = "font-label-md text-label-md uppercase text-on-surface-variant";
+      break;
     case "awaiting_review":
-      return "bg-status-awaiting_review/15 text-status-awaiting_review border-status-awaiting_review/30";
+      circleClass = "w-2 h-2 rounded-full bg-yellow-500";
+      labelClass = "font-label-md text-label-md uppercase text-yellow-500";
+      label = "REVIEW";
+      break;
+    case "processing":
     default:
-      return "bg-slate-100 text-slate-700 border-slate-200";
+      // default empty circle
+      break;
   }
+
+  return (
+    <div className="flex items-center gap-2">
+      <div className={circleClass}></div>
+      <span className={labelClass}>{label}</span>
+    </div>
+  );
+}
+
+/** Severity pill for findings column. */
+function FindingPill({ label, count }: { label: string; count: number | null }) {
+  if (count === null) return null;
+  const colorMap: Record<string, string> = {
+    C: count > 0 ? "bg-nothing-red/15 text-nothing-red border-nothing-red/30" : "bg-surface-elevation text-on-surface-variant border-border-muted",
+    W: count > 0 ? "bg-yellow-500/15 text-yellow-600 border-yellow-500/30" : "bg-surface-elevation text-on-surface-variant border-border-muted",
+    I: count > 0 ? "bg-blue-500/15 text-blue-600 border-blue-500/30" : "bg-surface-elevation text-on-surface-variant border-border-muted",
+  };
+  const cls = colorMap[label] ?? "bg-surface-elevation text-on-surface-variant border-border-muted";
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-code-sm text-[10px] font-bold uppercase tracking-wider ${cls}`}>
+      {label} {count}
+    </span>
+  );
 }
 
 function truncateId(id: string): string {
   if (id.length <= 14) return id;
-  return `${id.slice(0, 8)}…`;
+  return `${id.slice(0, 8)}...`;
 }
 
 export function SessionListRow(props: { row: SessionSummary; nowMs?: number }) {
   const { row, nowMs } = props;
+  const navigate = useNavigate();
   const abs = formatAbsolute(row.created_at);
   const rel = formatRelative(row.created_at, nowMs ?? Date.now());
-  const c = row.critical_count;
-  const w = row.warning_count;
-  const i = row.info_count;
-  const allUnknown = c == null && w == null && i == null;
-  const cv = c ?? 0;
-  const wv = w ?? 0;
-  const iv = i ?? 0;
-  const allZero = cv === 0 && wv === 0 && iv === 0;
-  const showDash = allUnknown || allZero;
+
+  const isComplete = row.status === "complete" || row.status === "awaiting_review";
 
   return (
-    <tr className="border-b border-slate-100 hover:bg-slate-50/80">
-      <td className="px-3 py-3 text-sm text-slate-700" title={abs}>
+    <tr
+      className="hover:bg-surface-container-low transition-colors group cursor-pointer"
+      onClick={() => navigate(`/sessions/${encodeURIComponent(row.session_id)}`)}
+    >
+      <td className="py-4 px-widget-padding font-code-sm text-code-sm text-on-surface" title={row.session_id}>
+        {truncateId(row.session_id)}
+      </td>
+      <td className="py-4 px-widget-padding font-code-sm text-code-sm text-on-surface-variant" title={abs}>
         {rel}
       </td>
-      <td className="px-3 py-3">
-        <Link
-          to={`/sessions/${encodeURIComponent(row.session_id)}`}
-          className="font-mono text-sm text-slate-900 underline decoration-slate-300 hover:decoration-slate-600"
-          title={row.session_id}
-        >
-          {truncateId(row.session_id)}
-        </Link>
+      <td className="py-4 px-widget-padding text-on-surface">
+        <StatusIndicator status={row.status} />
       </td>
-      <td className="px-3 py-3">
-        <span
-          className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${statusBadgeClass(row.status)}`}
-        >
-          {row.status.replace("_", " ")}
-        </span>
-      </td>
-      <td className="px-3 py-3">
-        {showDash ? (
-          <span className="text-sm text-slate-500">—</span>
-        ) : (
-          <div className="flex flex-wrap gap-1">
-            {cv > 0 ? (
-              <span className="rounded bg-severity-critical/15 px-2 py-0.5 font-mono text-xs text-severity-critical">
-                C {cv}
-              </span>
-            ) : null}
-            {wv > 0 ? (
-              <span className="rounded bg-severity-warning/15 px-2 py-0.5 font-mono text-xs text-severity-warning">
-                W {wv}
-              </span>
-            ) : null}
-            {iv > 0 ? (
-              <span className="rounded bg-severity-info/15 px-2 py-0.5 font-mono text-xs text-severity-info">
-                I {iv}
-              </span>
-            ) : null}
+      <td className="py-4 px-widget-padding">
+        {isComplete ? (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <FindingPill label="C" count={row.critical_count} />
+            <FindingPill label="W" count={row.warning_count} />
+            <FindingPill label="I" count={row.info_count} />
           </div>
-        )}
-      </td>
-      <td className="px-3 py-3 text-center text-sm">
-        {row.needs_human_review ? (
-          <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
-            Review
-          </span>
         ) : (
-          <span className="text-slate-400">—</span>
+          <span className="font-code-sm text-code-sm text-on-surface-variant">—</span>
         )}
       </td>
-      <td className="px-3 py-3 text-right font-mono text-sm text-slate-700">
-        {row.iteration_count}
+      <td className="py-4 px-widget-padding font-code-sm text-code-sm text-on-surface-variant">
+        {row.needs_human_review ? (
+          <span className="material-symbols-outlined text-yellow-500 text-base" style={{ fontVariationSettings: "'FILL' 1" }} title="Needs human review">
+            warning
+          </span>
+        ) : null}
+      </td>
+      <td className="py-4 px-widget-padding font-code-sm text-code-sm text-on-surface-variant">
+        {row.iteration_count} ITERATIONS
+      </td>
+      <td className="py-4 px-widget-padding text-right">
+        <button className="font-label-md text-label-md uppercase text-on-surface border border-on-surface px-3 py-1 rounded-full group-hover:bg-on-surface group-hover:text-background transition-colors">
+          VIEW
+        </button>
       </td>
     </tr>
   );

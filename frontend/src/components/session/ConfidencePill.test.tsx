@@ -25,19 +25,16 @@ describe("confidenceBand", () => {
 });
 
 describe("ConfidencePill", () => {
-  it("exposes rationale in title tooltip", () => {
+  it("exposes the exact confidence and rationale in the tooltip", () => {
     render(<ConfidencePill confidence={0.92} rationale="Matches B/L header." />);
-    const el = screen.getByText("92%");
-    expect(el).toHaveAttribute(
-      "title",
-      expect.stringContaining("High (≥ 0.90) — Matches B/L header."),
-    );
+    const el = screen.getByText("high");
+    expect(el).toHaveAttribute("title", expect.stringContaining("0.92 - Matches B/L header."));
   });
 
   it("uses default rationale text when null", () => {
     render(<ConfidencePill confidence={0.4} rationale={null} />);
-    const el = screen.getByText("40%");
-    expect(el.getAttribute("title")).toContain("Very low (< 0.50)");
+    const el = screen.getByText("very low");
+    expect(el.getAttribute("title")).toContain("0.40");
     expect(el.getAttribute("title")).toContain("No rationale recorded.");
   });
 });

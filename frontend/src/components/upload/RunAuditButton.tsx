@@ -8,27 +8,19 @@ export function RunAuditButton(props: {
   const busy = isUploading || isAuditing;
   const disabled = !ready || busy;
 
-  let label = "Run freight audit";
-  if (isUploading) label = "Uploading documents…";
-  else if (isAuditing) label = "Starting audit…";
-
-  const aria =
-    !ready && !busy
-      ? "Run freight audit (disabled: add bill of lading, invoice, and packing list PDFs)"
-      : busy
-        ? label
-        : "Run freight audit on the three uploaded PDFs";
+  let label = "RUN AUDIT";
+  if (isUploading) label = "UPLOADING...";
+  else if (isAuditing) label = "AUDITING...";
 
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
-      aria-label={aria}
-      title={!ready && !busy ? "Add all three PDFs to enable the audit." : undefined}
-      className="rounded-md bg-slate-900 px-8 py-2.5 text-sm font-medium text-white shadow-sm disabled:cursor-not-allowed disabled:bg-slate-400"
+      className="button-run-audit w-full md:w-auto min-w-[320px] bg-nothing-red text-surface-elevation font-code-sm text-headline-sm uppercase py-6 px-12 rounded-full flex items-center justify-center gap-4 tracking-widest font-bold disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-surface-elevation disabled:text-on-surface disabled:border-brutal"
     >
       {label}
+      <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 0" }}>arrow_forward</span>
     </button>
   );
 }
