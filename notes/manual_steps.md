@@ -30,33 +30,6 @@ agent from implementing the next milestone unless explicitly noted.
   is reached before all suites finish, the run intentionally fails with
   `incomplete=true` and the reports record the reason.
 
-### V2-M0 · Enable branch protection on `main`
-
-- **Status**: open. Confirmed via GitHub API that `main` currently has no
-  branch protection (`404 Branch not protected`). The authenticated account
-  has `ADMIN` permission and the repository is public, so protection is
-  available.
-- **What is needed**:
-  1. Open https://github.com/Basit-Ali0/FreightCheck/settings/branches
-     (classic branch protection) or **Settings → Rules → Rulesets** (new UI).
-  2. Classic: click **Add branch protection rule**; Rulesets: click
-     **New ruleset → New branch ruleset** and set enforcement status to
-     **Active**.
-  3. Branch name pattern / target: `main`.
-  4. Enable **Require status checks to pass before merging** (and optionally
-     **Require branches to be up to date before merging**).
-  5. Select the CI checks by exact job name:
-     - `Backend lint + typecheck`
-     - `Frontend lint + typecheck + test + build`
-     If the picker is empty, type the exact names above or wait for a CI run
-     on the repository; they come from `.github/workflows/ci.yml`.
-  6. Save / click **Create** (GitHub may ask for confirmation or password).
-- **Why you may not have seen it**: GitHub now exposes branch protection in
-  two places — **Settings → Branches** (classic) and **Settings → Rules →
-  Rulesets** (new). You must be a repository admin (this account is), and you
-  need to open the repository's own Settings tab rather than the PR or
-  Actions tab. GitHub may hide the Settings tab in a narrow or mobile view.
-
 ### V2-M0 · Review and merge the `v2-overhaul` pull request
 
 - **Status**: open. PR #3 now includes the model fix `e089917` and updated
@@ -90,6 +63,13 @@ agent from implementing the next milestone unless explicitly noted.
 ---
 
 ## Completed
+
+- **2026-12-21 · V2-M0 · Branch protection enabled on `main`.** Classic
+  branch protection rule on `main`: required status checks
+  `Backend lint + typecheck` and `Frontend lint + typecheck + test + build`
+  (strict/up-to-date enabled), force pushes and deletions disabled. Verified
+  via GitHub API (`GET branches/main/protection` shows both contexts under
+  `required_status_checks`, `strict: true`).
 
 - **2026-12-21 · V2-M0 · Live M5 verification passed.** Commit `e089917`
   (`gemini-3.5-flash-lite` default). `cd backend && uv run pytest tests -m
