@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
+from time import perf_counter
 from typing import Any
 
 import certifi
@@ -12,7 +13,7 @@ import structlog
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorCollection
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
-from freightcheck.errors import DatabaseError, DuplicateAuditError
+from freightcheck.errors import DatabaseError, DuplicateAuditError, SessionNotFoundError
 from freightcheck.settings import settings
 
 log = structlog.get_logger()
@@ -63,6 +64,7 @@ class MongoSessionStore:
         await self._ensure_indexes_once()
         now = datetime.now(UTC)
         payload = {**doc, "session_id": session_id, "updated_at": now}
+        t0 = perf_counter()
         try:
             await self._sessions.insert_one(payload)
             log.info(
@@ -70,6 +72,7 @@ class MongoSessionStore:
                 session_id=session_id,
                 collection="audit_sessions",
                 operation="create_audit_session",
+                duration_ms=int((perf_counter() - t0) * 1000),
             )
         except DuplicateKeyError as exc:
             raise DuplicateAuditError(
@@ -93,6 +96,7 @@ class MongoSessionStore:
         await self._ensure_indexes_once()
         now = datetime.now(UTC)
         payload = {**doc, "session_id": session_id, "updated_at": now}
+        t0 = perf_counter()
         try:
             await self._sessions.update_one(
                 {"session_id": session_id},
@@ -107,6 +111,7 @@ class MongoSessionStore:
                 session_id=session_id,
                 collection="audit_sessions",
                 operation="upsert_checkpoint",
+                duration_ms=int((perf_counter() - t0) * 1000),
             )
         except PyMongoError:
             log.exception("mongo.error", session_id=session_id, operation="upsert_checkpoint")
@@ -148,6 +153,38 @@ class MongoSessionStore:
             log.exception("mongo.error", operation="list_sessions")
             raise DatabaseError(
                 "Failed to retrieve sessions. Please try again.",
+            ) from exc
+
+    async def update_session_status(self, session_id: str, updates: dict[str, Any]) -> None:
+        """Selectively update status fields (``status``, ``needs_human_review``, etc.)."""
+        await self._ensure_indexes_once()
+        now = datetime.now(UTC)
+        payload = {**updates, "updated_at": now}
+        t0 = perf_counter()
+        try:
+            result = await self._sessions.update_one(
+                {"session_id": session_id},
+                {"$set": payload},
+            )
+            if result.matched_count == 0:
+                raise SessionNotFoundError(
+                    f"No session found with id '{session_id}'",
+                    session_id=session_id,
+                )
+            log.info(
+                "mongo.write",
+                session_id=session_id,
+                collection="audit_sessions",
+                operation="update_session_status",
+                duration_ms=int((perf_counter() - t0) * 1000),
+            )
+        except SessionNotFoundError:
+            raise
+        except PyMongoError as exc:
+            log.exception("mongo.error", session_id=session_id, operation="update_session_status")
+            raise DatabaseError(
+                "Failed to update session status. Please try again.",
+                session_id=session_id,
             ) from exc
 
     async def ping(self) -> bool:

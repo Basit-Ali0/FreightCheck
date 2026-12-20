@@ -32,37 +32,38 @@ export function UploadPage() {
   const busy = isUploading || isAuditing;
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <h1 className="text-2xl font-semibold text-slate-900">Document upload</h1>
-      <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-600">
-        Upload the bill of lading, commercial invoice, and packing list as PDFs (10MB max each).
-        FreightCheck extracts structured fields and runs a cross-document audit before you open the
-        session workspace.
-      </p>
+    <>
+      <header className="text-center w-full max-w-4xl flex flex-col items-center gap-4 z-10 mb-8">
+        <h1 className="font-headline-lg text-headline-lg text-on-surface uppercase tracking-tight">Audit Terminal</h1>
+        <p className="font-code-sm text-code-sm text-on-surface-variant uppercase tracking-widest flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-nothing-red inline-block"></span>
+          System Ready for Upload
+        </p>
+      </header>
 
       {error ? (
-        <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+        <div className="mb-8 rounded-full border-brutal bg-surface-elevation px-8 py-4 text-sm font-code-sm tracking-widest uppercase text-nothing-red text-center">
           {error}
         </div>
       ) : null}
 
-      <div className="mt-10 flex flex-wrap gap-6">
+      <section className="w-full max-w-6xl grid grid-cols-1 md:grid-cols-3 gap-8 z-10">
         <UploadSlot slot="bol" file={bol} disabled={busy} onFile={setFile} />
         <UploadSlot slot="invoice" file={invoice} disabled={busy} onFile={setFile} />
         <UploadSlot slot="packingList" file={packingList} disabled={busy} onFile={setFile} />
-      </div>
+      </section>
 
-      <div className="mt-10 flex flex-col items-center gap-6">
+      <section className="w-full max-w-6xl flex flex-col items-center justify-center z-10 mt-16 gap-6">
         <RunAuditButton
           ready={ready}
           isUploading={isUploading}
           isAuditing={isAuditing}
           onClick={() => void onRun()}
         />
-        <Link to="/sessions" className="text-sm font-medium text-slate-700 underline">
+        <Link to="/sessions" className="font-label-lg text-label-lg uppercase tracking-widest hover:text-nothing-red transition-colors transition-all duration-150 text-on-surface-variant underline">
           View past sessions
         </Link>
-      </div>
-    </div>
+      </section>
+    </>
   );
 }

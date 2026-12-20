@@ -14,7 +14,7 @@ import time
 import uuid
 
 import structlog
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, File, Request, UploadFile
 
 from freightcheck.errors import (
     FileTooLargeError,
@@ -52,6 +52,7 @@ def _validate_pdf_filetype(doc_key: str, file: UploadFile) -> None:
 
 @router.post("/upload", response_model=UploadResponse, status_code=200)
 async def upload_documents(
+    request: Request,
     bol: UploadFile | None = File(default=None),
     invoice: UploadFile | None = File(default=None),
     packing_list: UploadFile | None = File(default=None),
@@ -72,6 +73,7 @@ async def upload_documents(
         )
 
     session_id = str(uuid.uuid4())
+    request.state.session_id = session_id
     max_bytes = settings.MAX_FILE_SIZE_MB * 1024 * 1024
 
     raw_bytes_by_key: dict[str, bytes] = {}

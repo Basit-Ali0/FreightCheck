@@ -58,19 +58,18 @@ def _baseline_summary(path: Path) -> dict[str, Any] | None:
     return json.loads(p.read_text(encoding="utf-8"))
 
 
-def regressions_section(
+def _regression_lines(
     current: dict[str, Any],
     baseline_dir: str | None,
-) -> str:
+) -> list[str]:
     if not baseline_dir:
-        return "## Regressions vs last run\n\n_(Baseline path not configured — set `EVAL_BASELINE_DIR` to a prior `reports/<timestamp>` directory.)_\n"  # noqa: E501
+        return []
     base = _baseline_summary(Path(baseline_dir))
     if not base:
-        return "## Regressions vs last run\n\n_(Baseline summary.json not found.)_\n"
-    lines = ["## Regressions vs last run", ""]
+        return []
+    lines: list[str] = []
     cur_suites = current.get("suites", {})
     old_suites = base.get("suites", {})
-    found = False
     for name, row in cur_suites.items():
         if not isinstance(row, dict):
             continue
@@ -83,24 +82,44 @@ def regressions_section(
             continue
         delta = float(obs) - float(prev)
         if abs(delta) >= 0.02:  # noqa: PLR2004
-            found = True
             lines.append(
                 f"- **{name}**: key metric moved by {delta:+.4f} (was {prev:.4f}, now {obs:.4f})"
-            )  # noqa: E501
+            )
+    return lines
+
+
+def regressions_section(
+    current: dict[str, Any],
+    baseline_dir: str | None,
+) -> str:
+    if not baseline_dir:
+        return "## Regressions vs last run\n\n_(Baseline path not configured - set `EVAL_BASELINE_DIR` to a prior `reports/<timestamp>` directory.)_\n"  # noqa: E501
+    base = _baseline_summary(Path(baseline_dir))
+    if not base:
+        return "## Regressions vs last run\n\n_(Baseline summary.json not found.)_\n"
+    lines = ["## Regressions vs last run", ""]
+    found = _regression_lines(current, baseline_dir)
     if not found:
         lines.append("_(No metric shifted by ≥ 2% vs baseline.)_")
+    else:
+        lines.extend(found)
     lines.append("")
     return "\n".join(lines)
 
 
-def write_summary(
+def write_summary(  # noqa: PLR0913 - report metadata is intentionally explicit
     output_dir: Path,
     *,
     git_sha: str,
     prompt_versions: dict[str, str],
     suite_results: list[SuiteResult],
     baseline_dir: str | None,
-) -> None:
+    incomplete: bool = False,
+    cost_usd_total: float = 0.0,
+    max_cost_usd: float | None = None,
+    failure_reason: str | None = None,
+) -> bool:
+    """Write summary files and return True when a baseline regression was found."""
     started = suite_results[0].started_at if suite_results else utc_now_iso()
     completed = suite_results[-1].completed_at if suite_results else utc_now_iso()
     suites_payload: dict[str, Any] = {}
@@ -113,24 +132,34 @@ def write_summary(
             "key_threshold": r.key_threshold,
             "key_observed": r.key_observed,
         }
-    overall = all(r.passed for r in suite_results) if suite_results else True
     summary = {
         "started_at": started,
         "completed_at": completed,
         "git_sha": git_sha,
         "prompt_versions": prompt_versions,
         "suites": suites_payload,
-        "overall_passed": overall,
+        "cost_usd_total": cost_usd_total,
+        "incomplete": incomplete,
+        "overall_passed": all(r.passed for r in suite_results) and not incomplete,
     }
+    if max_cost_usd is not None:
+        summary["max_cost_usd"] = max_cost_usd
+    if failure_reason:
+        summary["failure_reason"] = failure_reason
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
+    status = "PASS" if summary["overall_passed"] else "FAIL"
+    if incomplete:
+        status += " (incomplete)"
     table = [
         "# FreightCheck Eval",
         "",
         f"**Started**: {started}",
         f"**Completed**: {completed}",
-        f"**Overall**: {'PASS' if overall else 'FAIL'}",
+        f"**Overall**: {status}",
+        f"**Cost**: ${cost_usd_total:.4f}"
+        + (f" / cap ${max_cost_usd:.2f}" if max_cost_usd is not None else ""),
         f"**Git SHA**: `{git_sha}`",
         "",
         "**Prompt versions**: " + ", ".join(f"{k} {v}" for k, v in sorted(prompt_versions.items())),
@@ -147,6 +176,9 @@ def write_summary(
             f"{r.key_threshold:.4f} | {r.key_observed:.4f} |",
         )
     table.append("")
+    if failure_reason:
+        table.append(f"**Run stopped**: {failure_reason}")
+        table.append("")
     table.append(regressions_section(summary, baseline_dir))
     table.append("## Notable failures")
     table.append("")
@@ -157,6 +189,7 @@ def write_summary(
         for r in fails:
             table.append(
                 f"- **{r.suite}** missed thresholds on: " + ", ".join(sorted(r.thresholds.keys()))
-            )  # noqa: E501
+            )
     table.append("")
     (output_dir / "summary.md").write_text("\n".join(table), encoding="utf-8")
+    return bool(_regression_lines(summary, baseline_dir))

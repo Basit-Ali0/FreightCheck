@@ -1,17 +1,17 @@
 import type { ReactNode } from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, createPollTimeoutError } from "@/api/client";
+import { ApiError } from "@/api/client";
 import { ROUTER_FUTURE_FLAGS } from "@/lib/routerFuture";
 import type { AuditSession } from "@/types";
 
-const mockUsePollSession = vi.hoisted(() => vi.fn());
+const mockUseStreamSession = vi.hoisted(() => vi.fn());
 const mockPushError = vi.hoisted(() => vi.fn());
 
-vi.mock("@/hooks/usePollSession", () => ({
-  usePollSession: (id: string | undefined, opts?: object) => mockUsePollSession(id, opts),
+vi.mock("@/hooks/useStreamSession", () => ({
+  useStreamSession: (id: string | undefined) => mockUseStreamSession(id),
 }));
 
 vi.mock("@/components/Toast", () => ({
@@ -53,24 +53,26 @@ function renderAt(path: string) {
 
 describe("SessionDetailPage", () => {
   beforeEach(() => {
-    mockUsePollSession.mockReset();
+    mockUseStreamSession.mockReset();
     mockPushError.mockReset();
   });
 
   it("dispatches processing view", () => {
-    mockUsePollSession.mockReturnValue({
+    mockUseStreamSession.mockReturnValue({
       session: baseSession({ status: "processing" }),
       trajectory: null,
       error: null,
       loading: false,
       notFound: false,
+      resolve: () => {},
+      resolved: false,
     });
     renderAt("/sessions/sid");
-    expect(screen.getByText("Audit in progress")).toBeInTheDocument();
+    expect(screen.getByText("AUDIT IN PROGRESS")).toBeInTheDocument();
   });
 
   it("dispatches report view for complete", () => {
-    mockUsePollSession.mockReturnValue({
+    mockUseStreamSession.mockReturnValue({
       session: baseSession({
         status: "complete",
         report: {
@@ -85,18 +87,22 @@ describe("SessionDetailPage", () => {
       error: null,
       loading: false,
       notFound: false,
+      resolve: () => {},
+      resolved: false,
     });
     renderAt("/sessions/sid");
     expect(screen.getByText("All checks passed for this shipment.")).toBeInTheDocument();
   });
 
   it("dispatches error for failed", () => {
-    mockUsePollSession.mockReturnValue({
+    mockUseStreamSession.mockReturnValue({
       session: baseSession({ status: "failed", error_message: "LLM error" }),
       trajectory: null,
       error: null,
       loading: false,
       notFound: false,
+      resolve: () => {},
+      resolved: false,
     });
     renderAt("/sessions/sid");
     expect(screen.getByText("Audit failed")).toBeInTheDocument();
@@ -104,7 +110,7 @@ describe("SessionDetailPage", () => {
   });
 
   it("renders awaiting_review with review banner", () => {
-    mockUsePollSession.mockReturnValue({
+    mockUseStreamSession.mockReturnValue({
       session: baseSession({
         status: "awaiting_review",
         review_reasons: ["Container check"],
@@ -120,59 +126,40 @@ describe("SessionDetailPage", () => {
       error: null,
       loading: false,
       notFound: false,
+      resolve: () => {},
+      resolved: false,
     });
     renderAt("/sessions/sid");
-    expect(screen.getByText("Review required")).toBeInTheDocument();
+    expect(screen.getByText("Human review required")).toBeInTheDocument();
     expect(screen.getByText("Container check")).toBeInTheDocument();
   });
 
   it("shows not found state", () => {
-    mockUsePollSession.mockReturnValue({
+    mockUseStreamSession.mockReturnValue({
       session: null,
       trajectory: null,
       error: null,
       loading: false,
       notFound: true,
+      resolve: () => {},
+      resolved: false,
     });
     renderAt("/sessions/sid");
     expect(screen.getByText("Session not found")).toBeInTheDocument();
   });
 
-  it("pushes timeout toast with refresh action", async () => {
-    const err = createPollTimeoutError(60_000);
-    mockUsePollSession.mockReturnValue({
-      session: baseSession({ status: "processing" }),
+  it("pushes error toast on error", async () => {
+    const err = new ApiError("boom", 0, "SSEError", "SSE connection failed.");
+    mockUseStreamSession.mockReturnValue({
+      session: null,
       trajectory: null,
       error: err,
-      loading: false,
+      loading: true,
       notFound: false,
+      resolve: () => {},
+      resolved: false,
     });
     renderAt("/sessions/sid");
-    await waitFor(() =>
-      expect(mockPushError).toHaveBeenCalledWith(
-        err.detail,
-        expect.objectContaining({
-          action: expect.objectContaining({ label: "Refresh", onClick: expect.any(Function) }),
-        }),
-      ),
-    );
-    const onRefresh = mockPushError.mock.calls[0][1]?.action?.onClick;
-    await act(async () => {
-      onRefresh?.();
-    });
-  });
-
-  it("pushes generic poll error toast without action", () => {
-    const err = new ApiError("boom", 500, "HttpError", "Server error");
-    mockUsePollSession.mockReturnValue({
-      session: baseSession({ status: "processing" }),
-      trajectory: null,
-      error: err,
-      loading: false,
-      notFound: false,
-    });
-    renderAt("/sessions/sid");
-    expect(mockPushError).toHaveBeenCalledWith("Server error");
-    expect(mockPushError.mock.calls[0][1]).toBeUndefined();
+    await waitFor(() => expect(mockPushError).toHaveBeenCalledWith("SSE connection failed."));
   });
 });

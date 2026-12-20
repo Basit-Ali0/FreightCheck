@@ -11,9 +11,9 @@ describe("ReviewBanner", () => {
 
   it("renders reasons and dismisses", () => {
     render(<ReviewBanner reasons={["Check container IDs"]} />);
-    expect(screen.getByText("Review required")).toBeInTheDocument();
+    expect(screen.getByText("Human review required")).toBeInTheDocument();
     expect(screen.getByText("Check container IDs")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByText("Human review requested")).not.toBeInTheDocument();
+    expect(screen.queryByText("Human review required")).not.toBeInTheDocument();
   });
 });

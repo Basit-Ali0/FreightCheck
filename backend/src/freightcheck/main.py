@@ -13,9 +13,11 @@ from collections.abc import Awaitable, Callable
 
 import structlog
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.responses import Response
+from structlog.contextvars import bind_contextvars, clear_contextvars, unbind_contextvars
 
 from freightcheck.api import audit as audit_router
 from freightcheck.api import health as health_router
@@ -57,6 +59,13 @@ def _error_response(exc: FreightCheckError, status_code: int) -> JSONResponse:
     )
 
 
+def _validation_error_response(detail: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=400,
+        content={"error": "ValidationError", "detail": detail},
+    )
+
+
 def create_app() -> FastAPI:
     """Build and return the FastAPI application."""
     configure_logging()
@@ -76,16 +85,23 @@ def create_app() -> FastAPI:
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
+        clear_contextvars()
         started = time.perf_counter()
         response = await call_next(request)
         duration_ms = int((time.perf_counter() - started) * 1000)
+        session_id = getattr(request.state, "session_id", None)
+        if session_id:
+            bind_contextvars(session_id=session_id)
         log.info(
             "api.request",
             method=request.method,
             path=request.url.path,
             status=response.status_code,
             duration_ms=duration_ms,
+            session_id=session_id,
         )
+        if session_id:
+            unbind_contextvars("session_id")
         return response
 
     @app.exception_handler(FreightCheckError)
@@ -102,6 +118,30 @@ def create_app() -> FastAPI:
             context=exc.context,
         )
         return _error_response(exc, status_code)
+
+    @app.exception_handler(RequestValidationError)
+    async def _handle_request_validation_error(
+        request: Request,
+        exc: RequestValidationError,
+    ) -> JSONResponse:
+        detail = "Request validation failed."
+        for err in exc.errors():
+            loc = list(err.get("loc", []))
+            if (
+                request.url.path == "/audit"
+                and loc == ["body", "session_id"]
+                and err.get("type") == "missing"
+            ):
+                detail = "Field 'session_id' is required."
+                break
+        log.warning(
+            "api.error",
+            error_type="ValidationError",
+            detail=detail,
+            status=400,
+            session_id=getattr(request.state, "session_id", None),
+        )
+        return _validation_error_response(detail)
 
     @app.get("/")
     async def _root() -> dict[str, str]:

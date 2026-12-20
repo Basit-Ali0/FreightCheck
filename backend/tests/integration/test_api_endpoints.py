@@ -266,6 +266,14 @@ async def test_audit_cache_miss_returns_400(client: AsyncClient) -> None:
     assert "Upload documents first" in body["detail"]
 
 
+async def test_audit_missing_session_id_returns_validation_error(client: AsyncClient) -> None:
+    resp = await client.post("/audit", json={})
+    assert resp.status_code == 400
+    body = resp.json()
+    assert body["error"] == "ValidationError"
+    assert body["detail"] == "Field 'session_id' is required."
+
+
 async def test_audit_duplicate_returns_400(
     client: AsyncClient, fake_store: FakeSessionStore
 ) -> None:

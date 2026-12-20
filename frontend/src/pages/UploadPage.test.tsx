@@ -31,7 +31,7 @@ describe("UploadPage", () => {
         </ToastProvider>
       </MemoryRouter>,
     );
-    const btn = screen.getByRole("button", { name: /Run freight audit/i });
+    const btn = screen.getByRole("button", { name: /RUN AUDIT/i });
     expect(btn).toBeDisabled();
     await act(async () => {
       useUploadState.getState().setFile("bol", pdf("b.pdf"));

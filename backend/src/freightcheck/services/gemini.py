@@ -19,6 +19,7 @@ without hitting the network; live integration tests (marked
 from __future__ import annotations
 
 import asyncio
+from time import perf_counter
 from typing import Any, TypeVar
 
 import structlog
@@ -241,6 +242,8 @@ async def call_gemini(  # noqa: PLR0913 — signature mandated by Error Handling
     current_prompt = initial_prompt
     total_tokens = 0
     last_validation_error: ValidationError | None = None
+    started = perf_counter()
+    retry_count = 0
 
     for schema_attempt in range(_MAX_SCHEMA_RETRIES + 1):
         response_text: str | None = None
@@ -271,6 +274,7 @@ async def call_gemini(  # noqa: PLR0913 — signature mandated by Error Handling
                         detail=str(exc),
                         delay_seconds=delay,
                     )
+                    retry_count += 1
                     await asyncio.sleep(delay)
                     continue
                 raise GeminiAPIError(
@@ -303,6 +307,7 @@ async def call_gemini(  # noqa: PLR0913 — signature mandated by Error Handling
                     )
                 else:
                     current_prompt = prompts.RETRY_STRICT_PROMPT
+                retry_count += 1
                 continue
             break
         else:
@@ -311,6 +316,8 @@ async def call_gemini(  # noqa: PLR0913 — signature mandated by Error Handling
                 prompt_name=prompt_name,
                 prompt_version=prompt_version,
                 tokens_used=total_tokens,
+                duration_ms=int((perf_counter() - started) * 1000),
+                retry_count=retry_count,
             )
             return parsed, total_tokens
 

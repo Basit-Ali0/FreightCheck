@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700;800&family=Space+Grotesk:wght@600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -9,11 +11,35 @@ body,
 }
 
 body {
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+  background-color: #000000;
+  color: #ffffff;
+  font-family: 'Inter', sans-serif;
+  overflow-x: hidden;
+}
+
+/* Brutalist / Minimalist specific overrides */
+.border-brutal {
+    border: 1px solid #ffffff;
+}
+.border-brutal-muted {
+    border: 1px solid #333333;
+}
+
+.widget-drop-zone {
+    transition: all 0.2s ease-in-out;
+}
+.widget-drop-zone:hover {
+    background-color: #111111;
+    border-color: #f93131;
+}
+
+.button-run-audit {
+    transition: all 0.15s ease;
+}
+.button-run-audit:hover {
+    background-color: #ffffff;
+    color: #f93131;
+}
+.button-run-audit:active {
+    transform: scale(0.98);
 }

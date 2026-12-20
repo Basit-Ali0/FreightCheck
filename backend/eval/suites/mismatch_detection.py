@@ -50,7 +50,7 @@ class MismatchDetectionSuite(EvalSuite):
             except Exception as exc:
                 per.append(
                     ScenarioResult(scenario_id=tagged.scenario_id, details={"error": str(exc)})
-                )  # noqa: E501
+                )
                 continue
             report = final.get("report") or {}
             exceptions = list(report.get("exceptions") or [])

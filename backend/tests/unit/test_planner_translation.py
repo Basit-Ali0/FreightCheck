@@ -60,7 +60,7 @@ def test_flag_exception_mapping_json_values() -> None:
     args = planner_invocation_to_args("flag_exception", inv)
     assert args["severity"] == "warning"
     assert args["evidence"]["doc_a"] == "bol"
-    assert args["evidence"]["val_a"] == "12400"
+    assert args["evidence"]["val_a_json"] == json.dumps("12400")
 
 
 def test_empty_tool_args() -> None:

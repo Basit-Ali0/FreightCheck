@@ -19,10 +19,10 @@ export function confidenceRowHighlightClass(confidence: number): string {
 }
 
 const BAND_LABEL: Record<ConfidenceBand, string> = {
-  high: "High (≥ 0.90)",
-  medium: "Medium (0.70–0.89)",
-  low: "Low (0.50–0.69)",
-  very_low: "Very low (< 0.50)",
+  high: "high",
+  medium: "medium",
+  low: "low",
+  very_low: "very low",
 };
 
 const BAND_CLASS: Record<ConfidenceBand, string> = {
@@ -35,14 +35,14 @@ const BAND_CLASS: Record<ConfidenceBand, string> = {
 export function ConfidencePill(props: { confidence: number; rationale: string | null }) {
   const { confidence, rationale } = props;
   const band = confidenceBand(confidence);
-  const title = `${BAND_LABEL[band]} — ${rationale ?? "No rationale recorded."}`;
+  const title = `${confidence.toFixed(2)} - ${rationale ?? "No rationale recorded."}`;
 
   return (
     <span
       title={title}
       className={`inline-flex rounded-full border px-2 py-0.5 font-mono text-xs ${BAND_CLASS[band]}`}
     >
-      {(confidence * 100).toFixed(0)}%
+      {BAND_LABEL[band]}
     </span>
   );
 }

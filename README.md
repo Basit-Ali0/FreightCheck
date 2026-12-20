@@ -16,6 +16,16 @@ Replace the placeholders after you deploy (default subdomains are fine until you
 
 **CORS:** the backend only accepts origins listed in `ALLOWED_ORIGINS`. Set that on Render to your exact Vercel URL (no trailing slash). On Vercel, set **`VITE_API_URL`** to your Render base URL (same name as in [`frontend/.env.example`](frontend/.env.example) and [`frontend/src/api/client.ts`](frontend/src/api/client.ts)—not `VITE_API_BASE_URL`).
 
+### Final replacement checklist
+
+Replace these only after a real deployed run succeeds:
+
+- Frontend URL in the table above
+- Backend API URL in the table above
+- Health URL in the table above
+- Trajectory screenshot or GIF in the demo section below
+- One real discrepancy example in the section below
+
 ---
 
 ## Architecture
@@ -65,11 +75,19 @@ The UI orders these events by execution time so a non-technical reviewer can fol
 
 ## Trajectory view (screenshot placeholder)
 
-After your first successful production audit, capture the trajectory panel (Issue PDFs or your own fixtures) and replace this asset:
+After your first successful production audit, capture the trajectory panel (Issue PDFs or your own fixtures) and add it here as `docs/images/trajectory-demo.png` or `.gif` (15s loop is enough for a portfolio README).
 
-![Trajectory and report (replace with your own screenshot)](docs/images/trajectory-demo-placeholder.svg)
+## Example discrepancy (replace after deployment)
 
-Suggested filename for the real asset: `docs/images/trajectory-demo.png` or `.gif` (15s loop is enough for a portfolio README).
+Use one real session from your deployed app here. Keep it concrete and short.
+
+```text
+Example to replace:
+- Session: <session-id>
+- Trigger: <what the uploaded documents disagreed on>
+- Agent outcome: <critical/warning/info + awaiting_review or complete>
+- Why it mattered: <one sentence in plain English>
+```
 
 ---
 
@@ -106,7 +124,7 @@ npm run dev
 ### Render (backend)
 
 1. New **Blueprint** (or Web Service) from this repo; Render reads [`render.yaml`](render.yaml) at the repo root.
-2. The service uses `rootDir: **backend**` so builds run where `pyproject.toml` and `uv.lock` live.
+2. The service uses the committed Docker blueprint: [`render.yaml`](render.yaml) points Render at [`backend/Dockerfile`](backend/Dockerfile).
 3. In **Environment**, set (minimum):
    - `MONGODB_URI` — Atlas connection string including DB name and `retryWrites` / `w` as in `.env.example`.
    - `GEMINI_API_KEY` — from Google AI Studio.

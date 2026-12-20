@@ -33,3 +33,14 @@ def test_parse_args_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     assert ns.suite == "latency"
     assert ns.limit == 3
     assert ns.output == "outdir"
+
+
+def test_parse_args_max_cost_usd(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["eval.run", "--all", "--max-cost-usd", "2.00"],
+    )
+    ns = _parse_args()
+    assert ns.all is True
+    assert ns.max_cost_usd == 2.0

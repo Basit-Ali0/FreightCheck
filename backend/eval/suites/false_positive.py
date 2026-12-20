@@ -37,13 +37,13 @@ class FalsePositiveSuite(EvalSuite):
             except Exception as exc:
                 per.append(
                     ScenarioResult(scenario_id=tagged.scenario_id, details={"error": str(exc)})
-                )  # noqa: E501
+                )
                 continue
             report = final.get("report") or {}
             exceptions = list(report.get("exceptions") or [])
             bad = any(
                 str(e.get("severity", "")).lower() in ("critical", "warning") for e in exceptions
-            )  # noqa: E501
+            )
             crit = any(str(e.get("severity", "")).lower() == "critical" for e in exceptions)
             if bad:
                 fp += 1

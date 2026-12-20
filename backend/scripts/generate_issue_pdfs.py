@@ -34,7 +34,7 @@ def make_scenario_2_incoterm_value(seed: int) -> dict[str, bytes]:
     inv_overrides = {
         "incoterm": "FOB",
         "total_value": sum(li.quantity * li.unit_price for li in truth.line_items)
-        + 1500.0,  # line items won't sum correctly  # noqa: E501
+        + 1500.0,  # line items won't sum correctly
     }
     bol_overrides = {
         "port_of_loading": ""  # FOB requires a port of loading!
@@ -83,7 +83,7 @@ def make_scenario_3_semantic(seed: int) -> dict[str, bytes]:
                 "quantity": new_li.quantity,
                 "unit_price": new_li.unit_price,
             }
-        )  # noqa: E501
+        )
 
     scenario.invoice_overrides["line_items"] = modified_items
 

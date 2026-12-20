@@ -283,12 +283,12 @@ def _validate_invoice_total_vs_line_items(
     )
 
 
-def _build_result(  # noqa: PLR0913 — positional construction keeps call sites compact
+def _build_result(  # noqa: PLR0913 - positional construction keeps call sites compact
     ctx: ToolContext,
     field_name: str,
-    doc_a: str,
+    doc_a: DocType,
     val_a: Any,
-    doc_b: str,
+    doc_b: DocType,
     val_b: Any,
     status: ValidationStatus,
     reason: str,
@@ -303,7 +303,36 @@ def _build_result(  # noqa: PLR0913 — positional construction keeps call sites
         reason=reason,
     ).model_dump(mode="json")
     ctx.validations.append(result)
+    severity = _exception_severity_for_validation(field_name, status)
+    if severity is not None:
+        record = ExceptionRecord(
+            exception_id=str(uuid.uuid4()),
+            severity=severity,
+            field=field_name,
+            description=reason,
+            evidence=Evidence(
+                doc_a=doc_a,
+                val_a=val_a,
+                doc_b=doc_b,
+                val_b=val_b,
+            ),
+        )
+        ctx.exceptions.append(record.model_dump(mode="json"))
     return result
+
+
+def _exception_severity_for_validation(
+    field_name: str,
+    status: ValidationStatus,
+) -> ExceptionSeverity | None:
+    """Map a non-match validation result to the documented exception severity."""
+    if status == ValidationStatus.MATCH:
+        return None
+    if field_name == "currency_seller_plausibility":
+        return ExceptionSeverity.INFO
+    if status == ValidationStatus.MINOR_MISMATCH:
+        return ExceptionSeverity.WARNING
+    return ExceptionSeverity.CRITICAL
 
 
 # ---- 1. validate_field_match --------------------------------------------
@@ -891,7 +920,6 @@ def iso_6346_is_valid(container_number: str) -> bool:
     return check == int(cn[10])
 
 
-_ISO_6346_REFERENCE_DOC = "iso_6346_spec"
 _ISO_6346_REFERENCE_VAL = "4 letters + 7 digits with mod-11 check digit"
 
 
@@ -917,7 +945,7 @@ def check_container_number_format(ctx: ToolContext) -> dict[str, Any]:
     bol_containers = _get_field(ctx.extracted_fields, "bol", "container_numbers")
     pl_containers = _get_field(ctx.extracted_fields, "packing_list", "container_numbers")
 
-    all_numbers: list[tuple[str, str]] = []
+    all_numbers: list[tuple[DocType, str]] = []
     if isinstance(bol_containers, list):
         for cn in bol_containers:
             all_numbers.append(("bol", str(cn)))
@@ -934,7 +962,7 @@ def check_container_number_format(ctx: ToolContext) -> dict[str, Any]:
             "created_exceptions": [],
         }
 
-    invalid: list[tuple[str, str]] = [
+    invalid: list[tuple[DocType, str]] = [
         (doc, cn) for doc, cn in all_numbers if not iso_6346_is_valid(cn)
     ]
 
@@ -962,7 +990,7 @@ def check_container_number_format(ctx: ToolContext) -> dict[str, Any]:
             evidence=Evidence(
                 doc_a=doc,
                 val_a=cn,
-                doc_b=_ISO_6346_REFERENCE_DOC,
+                doc_b=doc,
                 val_b=_ISO_6346_REFERENCE_VAL,
             ),
         )
@@ -986,8 +1014,8 @@ def check_container_number_format(ctx: ToolContext) -> dict[str, Any]:
 class FlagEvidenceWire(BaseModel):
     """Structured evidence for ``flag_exception`` (Gemini-safe wire shape)."""
 
-    doc_a: str
-    doc_b: str
+    doc_a: DocType
+    doc_b: DocType
     val_a_json: str
     val_b_json: str
 

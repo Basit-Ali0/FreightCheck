@@ -51,7 +51,7 @@ class Settings(BaseSettings):
 
     # Gemini (required)
     GEMINI_API_KEY: str = Field(min_length=1)
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     GEMINI_MAX_RETRIES: int = 2
 
     # Agent budgets

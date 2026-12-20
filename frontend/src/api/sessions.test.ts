@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as client from "@/api/client";
-import { getSession, getTrajectory, listSessions } from "@/api/sessions";
+import {
+  getSession,
+  getStreamUrl,
+  getTrajectory,
+  listSessions,
+  resolveReview,
+} from "@/api/sessions";
 
 describe("sessions API", () => {
   beforeEach(() => {
@@ -26,5 +32,17 @@ describe("sessions API", () => {
     expect(client.requestJson).toHaveBeenCalledWith("/sessions/id-1/trajectory", {
       method: "GET",
     });
+  });
+
+  it("resolveReview posts to resolve-review endpoint", async () => {
+    vi.spyOn(client, "requestJson").mockResolvedValue({ status: "ok", message: "done" });
+    await resolveReview("x/y");
+    expect(client.requestJson).toHaveBeenCalledWith("/sessions/x%2Fy/resolve-review", {
+      method: "POST",
+    });
+  });
+
+  it("getStreamUrl encodes id", () => {
+    expect(getStreamUrl("x/y")).toMatch(/\/sessions\/x%2Fy\/stream$/);
   });
 });

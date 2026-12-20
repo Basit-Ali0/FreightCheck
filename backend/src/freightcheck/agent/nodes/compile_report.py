@@ -177,6 +177,17 @@ def _semantic_skip_suffix(skipped: list[str]) -> str:
     )
 
 
+def _early_termination_suffix(reason: str | None) -> str:
+    if reason is None:
+        return ""
+    detail = {
+        "iterations": "Planner iteration budget exhausted before explicit termination.",
+        "tokens": "Planner token budget exhausted before explicit termination.",
+        "time": "Planner time budget exhausted before explicit termination.",
+    }.get(reason, "Planner budget exhausted before explicit termination.")
+    return f" {detail} Deterministic baseline validations were used to finish the report."
+
+
 def _summary_inputs(merged_exceptions: list[dict[str, Any]]) -> tuple[str, str]:
     """Build condensed critical/warning context for the summary prompt."""
     top_crit = [e for e in merged_exceptions if e.get("severity") == "critical"][:3]
@@ -192,7 +203,9 @@ def _summary_mode(state: AgentState) -> tuple[bool, bool]:
     remaining_tokens = max(0, settings.AGENT_TOKEN_BUDGET - tokens_used)
     semantic_allowed = remaining_tokens >= settings.AGENT_SEMANTIC_BASELINE_MIN_REMAINING_TOKENS
     token_budget_hit = tokens_used >= settings.AGENT_TOKEN_BUDGET
-    return bool(state.get("error")) or token_budget_hit, semantic_allowed
+    return bool(state.get("error")) or token_budget_hit or bool(
+        state.get("budget_exhausted_reason")
+    ), semantic_allowed
 
 
 def _fallback_summary(
@@ -266,20 +279,23 @@ async def compile_report(state: AgentState) -> dict[str, Any]:
     )
     baseline_calls, baseline_vals, baseline_exc, baseline_tokens, skipped_semantic = baseline_result
     skip_suffix = _semantic_skip_suffix(skipped_semantic)
+    early_termination_suffix = _early_termination_suffix(state.get("budget_exhausted_reason"))
 
     merged_exceptions = list(state.get("exceptions", [])) + baseline_exc
     merged_validations = list(state.get("validations", [])) + baseline_vals
 
     counts = _count_report(merged_validations, merged_exceptions)
 
-    needs_review = bool(state.get("needs_human_review", False))
+    needs_review = bool(state.get("needs_human_review", False)) or bool(
+        state.get("budget_exhausted_reason")
+    )
     err = state.get("error")
     top_critical_exceptions, top_warnings = _summary_inputs(merged_exceptions)
     summary, summary_tokens = await _build_summary(
         counts=counts,
         needs_review=needs_review,
         use_fallback=use_fallback,
-        skip_suffix=skip_suffix,
+        skip_suffix=skip_suffix + early_termination_suffix,
         top_issues=(top_critical_exceptions, top_warnings),
     )
     extra_tokens = baseline_tokens + summary_tokens
@@ -301,7 +317,15 @@ async def compile_report(state: AgentState) -> dict[str, Any]:
 
     completed_at = datetime.now(UTC).isoformat()
     elapsed_ms = int((perf_counter() - t0) * 1000)
-    log.info("agent.compile_report", session_id=state["session_id"], status=status)
+    log.info(
+        "agent.completed",
+        session_id=state["session_id"],
+        status=status,
+        critical_count=counts["critical_count"],
+        warning_count=counts["warning_count"],
+        elapsed_ms=elapsed_ms,
+        tokens_used=int(state.get("tokens_used", 0)) + extra_tokens,
+    )
 
     out: dict[str, Any] = {
         "report": report.model_dump(mode="json"),
@@ -311,18 +335,23 @@ async def compile_report(state: AgentState) -> dict[str, Any]:
         "tokens_used": extra_tokens,
         "validations": baseline_vals,
         "exceptions": baseline_exc,
+        "needs_human_review": needs_review,
     }
+    if state.get("budget_exhausted_reason"):
+        out["review_reasons"] = [str(r) for r in state.get("review_reasons", [])]
     if baseline_calls:
         out["tool_calls"] = baseline_calls
 
+    store = session_store.get_mongo_session_store()
+    payload = {
+        "report": report.model_dump(mode="json"),
+        "status": status,
+        "completed_at": completed_at,
+        "error_message": state.get("error"),
+        "needs_human_review": needs_review,
+        "review_reasons": list(state.get("review_reasons", [])),
+    }
     try:
-        store = session_store.get_mongo_session_store()
-        payload = {
-            "report": report.model_dump(mode="json"),
-            "status": status,
-            "completed_at": completed_at,
-            "error_message": state.get("error"),
-        }
         upsert_async = getattr(store, "upsert_checkpoint_async", None)
         if inspect.iscoroutinefunction(upsert_async):
             await store.upsert_checkpoint_async(
@@ -336,5 +365,6 @@ async def compile_report(state: AgentState) -> dict[str, Any]:
             )
     except Exception:
         log.exception("agent.compile_report_persist_failed", session_id=state["session_id"])
+        raise
 
     return out

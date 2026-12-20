@@ -9,10 +9,13 @@ from time import perf_counter
 from typing import Any
 from uuid import uuid4
 
+import structlog
 from pydantic import BaseModel
 
 from freightcheck.agent.tools import TOOL_IMPLEMENTATIONS, TOOL_REGISTRY, ToolContext
 from freightcheck.schemas.agent import ToolCall
+
+log = structlog.get_logger()
 
 
 def _validate_args_with_tool_schema(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -59,34 +62,64 @@ async def dispatch(
     started_at = datetime.now(UTC)
     t0 = perf_counter()
     if tool_name not in TOOL_REGISTRY:
-        return _failed_tool_call(
+        failed = _failed_tool_call(
             tool_name=tool_name,
             args=args,
             iteration=iteration,
             started_at=started_at,
             error=f"Unregistered tool name: {tool_name}",
         )
+        log.info(
+            "agent.tool_dispatched",
+            session_id=ctx.session_id,
+            tool_name=tool_name,
+            tool_call_id=failed["tool_call_id"],
+            iteration=iteration,
+            status="error",
+            duration_ms=0,
+        )
+        return failed
 
     try:
         validated = _validate_args_with_tool_schema(tool_name, args)
     except Exception as exc:
-        return _failed_tool_call(
+        failed = _failed_tool_call(
             tool_name=tool_name,
             args=args,
             iteration=iteration,
             started_at=started_at,
             error=f"{type(exc).__name__}: {exc}",
         )
+        log.info(
+            "agent.tool_dispatched",
+            session_id=ctx.session_id,
+            tool_name=tool_name,
+            tool_call_id=failed["tool_call_id"],
+            iteration=iteration,
+            status="error",
+            duration_ms=0,
+        )
+        return failed
 
     fn = TOOL_IMPLEMENTATIONS.get(tool_name)
     if fn is None:
-        return _failed_tool_call(
+        failed = _failed_tool_call(
             tool_name=tool_name,
             args=args,
             iteration=iteration,
             started_at=started_at,
             error=f"No implementation registered for tool: {tool_name}",
         )
+        log.info(
+            "agent.tool_dispatched",
+            session_id=ctx.session_id,
+            tool_name=tool_name,
+            tool_call_id=failed["tool_call_id"],
+            iteration=iteration,
+            status="error",
+            duration_ms=0,
+        )
+        return failed
 
     try:
         if inspect.iscoroutinefunction(fn):
@@ -102,7 +135,7 @@ async def dispatch(
 
     duration_ms = int((perf_counter() - t0) * 1000)
     completed_at = datetime.now(UTC)
-    return ToolCall(
+    call = ToolCall(
         tool_call_id=str(uuid4()),
         iteration=iteration,
         tool_name=tool_name,
@@ -114,3 +147,13 @@ async def dispatch(
         status=status,  # type: ignore[arg-type]
         error=err,
     ).model_dump(mode="json")
+    log.info(
+        "agent.tool_dispatched",
+        session_id=ctx.session_id,
+        tool_name=tool_name,
+        tool_call_id=call["tool_call_id"],
+        iteration=iteration,
+        status=status,
+        duration_ms=duration_ms,
+    )
+    return call

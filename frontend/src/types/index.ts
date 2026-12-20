@@ -34,47 +34,47 @@ export interface PlannerDecision {
 }
 
 export interface LineItem {
-  description: string;
-  quantity: number;
+  description: string | null;
+  quantity: number | null;
   unit_price: number | null;
   net_weight: number | null;
 }
 
 export interface BoLFields {
-  bill_of_lading_number: string;
-  shipper: string;
-  consignee: string;
-  vessel_name: string;
-  port_of_loading: string;
-  port_of_discharge: string;
-  container_numbers: string[];
-  description_of_goods: string;
-  gross_weight: number;
-  incoterm: string;
+  bill_of_lading_number: string | null;
+  shipper: string | null;
+  consignee: string | null;
+  vessel_name: string | null;
+  port_of_loading: string | null;
+  port_of_discharge: string | null;
+  container_numbers: string[] | null;
+  description_of_goods: string | null;
+  gross_weight: number | null;
+  incoterm: string | null;
 }
 
 export interface InvoiceFields {
-  invoice_number: string;
-  seller: string;
-  buyer: string;
-  invoice_date: string;
-  line_items: LineItem[];
-  total_value: number;
-  currency: string;
-  incoterm: string;
+  invoice_number: string | null;
+  seller: string | null;
+  buyer: string | null;
+  invoice_date: string | null;
+  line_items: LineItem[] | null;
+  total_value: number | null;
+  currency: string | null;
+  incoterm: string | null;
 }
 
 export interface PackingListFields {
-  total_packages: number;
-  total_weight: number;
-  container_numbers: string[];
-  line_items: LineItem[];
+  total_packages: number | null;
+  total_weight: number | null;
+  container_numbers: string[] | null;
+  line_items: LineItem[] | null;
 }
 
 export interface Evidence {
-  doc_a: string;
+  doc_a: DocumentType;
   val_a: unknown;
-  doc_b: string;
+  doc_b: DocumentType;
   val_b: unknown;
 }
 
@@ -92,6 +92,8 @@ export interface AuditReport {
   info_count: number;
   passed_count: number;
   summary: string;
+  tokens_used?: number;
+  elapsed_ms?: number;
 }
 
 export interface AuditSession {

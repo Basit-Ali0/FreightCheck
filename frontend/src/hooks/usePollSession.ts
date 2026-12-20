@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import {
-  ApiError,
-  createPollTimeoutError,
-  toPollApiError,
-} from "@/api/client";
+import { ApiError, createPollTimeoutError, toPollApiError } from "@/api/client";
 import { getSession, getTrajectory } from "@/api/sessions";
 import type { AuditSession, SessionStatus, TrajectoryResponse } from "@/types";
 
@@ -13,10 +9,6 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 
 function isTerminal(status: SessionStatus): boolean {
   return status !== "processing";
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
@@ -109,8 +101,25 @@ export function usePollSession(
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inFlightRef = useRef(false);
+
   useEffect(() => {
+    const clearTimers = () => {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
+      inFlightRef.current = false;
+    };
+
     if (!sessionId) {
+      clearTimers();
       setSession(null);
       setTrajectory(null);
       setError(null);
@@ -119,12 +128,44 @@ export function usePollSession(
       return;
     }
 
+    let cancelled = false;
     setLoading(true);
     setError(null);
     setNotFound(false);
+    setTrajectory(null);
 
-    let cancelled = false;
-    const deadline = Date.now() + overallTimeoutMs;
+    const fetchTerminalSession = async () => {
+      const full = await getSession(sessionId);
+      if (cancelled) return;
+      setSession(full);
+      setLoading(false);
+    };
+
+    const stopPolling = () => {
+      clearTimers();
+    };
+
+    const pollOnce = async () => {
+      if (cancelled || inFlightRef.current) return;
+      inFlightRef.current = true;
+      try {
+        const nextTrajectory = await getTrajectory(sessionId);
+        if (cancelled) return;
+        setTrajectory(nextTrajectory);
+        if (isTerminal(nextTrajectory.status)) {
+          stopPolling();
+          await fetchTerminalSession();
+        }
+      } catch (e) {
+        if (!cancelled) {
+          stopPolling();
+          setError(toPollApiError(e));
+          setLoading(false);
+        }
+      } finally {
+        inFlightRef.current = false;
+      }
+    };
 
     (async () => {
       try {
@@ -135,34 +176,22 @@ export function usePollSession(
 
         if (isTerminal(initial.status)) {
           try {
-            const t = await getTrajectory(sessionId);
-            if (!cancelled) setTrajectory(t);
+            const finalTrajectory = await getTrajectory(sessionId);
+            if (!cancelled) setTrajectory(finalTrajectory);
           } catch {
             /* optional */
           }
           return;
         }
 
-        while (!cancelled) {
-          if (Date.now() > deadline) {
-            if (!cancelled) setError(createPollTimeoutError(overallTimeoutMs));
-            return;
-          }
-          try {
-            const t = await getTrajectory(sessionId);
-            if (cancelled) return;
-            setTrajectory(t);
-            if (isTerminal(t.status)) {
-              const s2 = await getSession(sessionId);
-              if (!cancelled) setSession(s2);
-              return;
-            }
-          } catch (e) {
-            if (!cancelled) setError(toPollApiError(e));
-            return;
-          }
-          await delay(pollIntervalMs);
-        }
+        timeoutRef.current = setTimeout(() => {
+          if (cancelled) return;
+          stopPolling();
+          setError(createPollTimeoutError(overallTimeoutMs));
+        }, overallTimeoutMs);
+
+        intervalRef.current = setInterval(() => void pollOnce(), pollIntervalMs);
+        void pollOnce();
       } catch (e) {
         if (!cancelled) {
           if (e instanceof ApiError && e.status === 404) {
@@ -172,12 +201,14 @@ export function usePollSession(
             setError(toPollApiError(e));
           }
           setLoading(false);
+          stopPolling();
         }
       }
     })();
 
     return () => {
       cancelled = true;
+      clearTimers();
     };
   }, [sessionId, pollIntervalMs, overallTimeoutMs, refreshKey]);
 

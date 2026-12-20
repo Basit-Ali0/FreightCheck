@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
-
 import type { DocSlot } from "@/state/uploadState";
 import { validatePdf } from "@/state/uploadState";
 
-const LABELS: Record<DocSlot, string> = {
-  bol: "Bill of lading",
-  invoice: "Commercial invoice",
-  packingList: "Packing list",
+const SLOT_CONFIG: Record<DocSlot, { num: string; icon: string; label: string }> = {
+  bol: { num: "01", icon: "description", label: "BILL OF LADING" },
+  invoice: { num: "02", icon: "receipt_long", label: "COMMERCIAL INVOICE" },
+  packingList: { num: "03", icon: "inventory_2", label: "PACKING LIST" },
 };
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export function UploadSlot(props: {
   slot: DocSlot;
@@ -18,6 +23,8 @@ export function UploadSlot(props: {
   const inputRef = useRef<HTMLInputElement>(null);
   const { slot, file, disabled, onFile } = props;
   const [localError, setLocalError] = useState<string | null>(null);
+
+  const config = SLOT_CONFIG[slot];
 
   useEffect(() => {
     if (file) setLocalError(null);
@@ -48,9 +55,24 @@ export function UploadSlot(props: {
     [disabled, onPick],
   );
 
+  const handleRemove = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      onFile(slot, null);
+    },
+    [onFile, slot],
+  );
+
+  const handleReplace = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      inputRef.current?.click();
+    },
+    [],
+  );
+
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
-      <p className="mb-2 text-sm font-medium text-slate-800">{LABELS[slot]}</p>
+    <div className="flex flex-col w-full">
       <div
         role="button"
         tabIndex={disabled ? -1 : 0}
@@ -62,17 +84,17 @@ export function UploadSlot(props: {
           }
         }}
         onClick={() => {
-          if (!disabled) inputRef.current?.click();
+          if (!disabled && !file) inputRef.current?.click();
         }}
         onDragOver={(e) => {
           e.preventDefault();
           e.dataTransfer.dropEffect = "copy";
         }}
         onDrop={onDrop}
-        className={`flex min-h-[140px] cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed px-3 py-4 text-center transition-colors ${
-          disabled
-            ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
-            : "border-slate-300 bg-white text-slate-600 hover:border-slate-400 hover:bg-slate-50"
+        className={`widget-drop-zone aspect-square rounded-[48px] bg-surface-elevation flex flex-col items-center justify-center p-8 cursor-pointer group relative overflow-hidden w-full ${
+          file ? "border-2 border-nothing-red" : "border-brutal"
+        } ${localError ? "border-2 border-nothing-red" : ""} ${
+          disabled ? "opacity-50 cursor-not-allowed" : ""
         }`}
       >
         <input
@@ -83,23 +105,59 @@ export function UploadSlot(props: {
           disabled={disabled}
           onChange={(e) => onPick(e.target.files)}
         />
-        {file ? (
-          <div className="flex flex-col gap-1 text-center">
-            <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
-              Selected file
+
+        <div className="absolute top-8 left-8 flex items-center gap-2">
+          <span className="font-code-sm text-code-sm text-on-surface-variant group-hover:text-nothing-red transition-colors">
+            {config.num}
+          </span>
+        </div>
+
+        <div className="flex flex-col items-center gap-6">
+          <span className="material-symbols-outlined text-[64px] text-on-surface group-hover:text-nothing-red transition-colors" style={{ fontVariationSettings: "'FILL' 0" }}>
+            {file ? "check_circle" : config.icon}
+          </span>
+          <h2 className="font-label-lg text-label-lg text-on-surface uppercase text-center tracking-widest">{config.label}</h2>
+
+          {file ? (
+            <div className="flex flex-col items-center gap-2">
+              <p className="font-code-sm text-code-sm text-nothing-red text-center truncate max-w-full">{file.name}</p>
+              <p className="font-code-sm text-[10px] text-on-surface-variant uppercase tracking-wider">{formatFileSize(file.size)}</p>
+              <div className="flex items-center gap-3 mt-2">
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={handleReplace}
+                  className="font-label-md text-[10px] uppercase tracking-widest text-on-surface border border-on-surface px-3 py-1 rounded-full hover:bg-on-surface hover:text-background transition-colors"
+                >
+                  Replace
+                </button>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={handleRemove}
+                  aria-label={`Remove ${config.label}`}
+                  className="font-label-md text-[10px] uppercase tracking-widest text-nothing-red border border-nothing-red px-2 py-1 rounded-full hover:bg-nothing-red hover:text-white transition-colors"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="font-code-sm text-code-sm text-on-surface-variant text-center opacity-50 group-hover:opacity-100 transition-opacity">DRAG & DROP OR CLICK TO BROWSE</p>
+          )}
+        </div>
+
+        {!file && (
+          <div className="absolute bottom-8 right-8 w-8 h-8 rounded-full border-brutal-muted flex items-center justify-center group-hover:border-nothing-red transition-colors">
+            <span className="material-symbols-outlined text-sm text-on-surface-variant group-hover:text-nothing-red" style={{ fontVariationSettings: "'FILL' 0" }}>
+              add
             </span>
-            <span className="break-all font-mono text-xs text-slate-900">{file.name}</span>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-1 px-1">
-            <span className="text-sm font-medium text-slate-800">No PDF selected</span>
-            <span className="text-xs text-slate-500">Click or drop a single PDF (max 10MB)</span>
           </div>
         )}
       </div>
       {localError ? (
-        <p className="mt-2 text-xs text-red-700">
-          <span className="font-medium">Invalid file:</span> {localError}
+        <p className="mt-4 text-xs font-code-sm text-nothing-red text-center uppercase tracking-wider">
+          <span className="font-bold">Invalid file:</span> {localError}
         </p>
       ) : null}
     </div>

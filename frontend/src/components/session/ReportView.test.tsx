@@ -10,14 +10,14 @@ function buildSession(over: Partial<AuditSession> = {}): AuditSession {
     severity: "warning",
     field: "weight",
     description: "Mismatch",
-    evidence: { doc_a: "bol", val_a: 1, doc_b: "inv", val_b: 2 },
+    evidence: { doc_a: "bol", val_a: 1, doc_b: "invoice", val_b: 2 },
   };
   const ex2: ExceptionRecord = {
     exception_id: "e2",
     severity: "critical",
     field: "container",
     description: "Bad",
-    evidence: { doc_a: "bol", val_a: "x", doc_b: "pl", val_b: "y" },
+    evidence: { doc_a: "bol", val_a: "x", doc_b: "packing_list", val_b: "y" },
   };
   return {
     session_id: "s",
@@ -71,28 +71,29 @@ function buildSession(over: Partial<AuditSession> = {}): AuditSession {
 describe("ReportView", () => {
   it("groups findings by severity order", () => {
     render(<ReportView session={buildSession()} />);
-    expect(screen.getByText("Critical findings")).toBeInTheDocument();
-    expect(screen.getByText("Warnings")).toBeInTheDocument();
+    expect(screen.getByText("CRITICAL FINDINGS")).toBeInTheDocument();
+    expect(screen.getByText("WARNINGS")).toBeInTheDocument();
     const headings = screen.getAllByRole("heading", { level: 3 });
     const texts = headings.map((h) => h.textContent);
-    const critIdx = texts.indexOf("Critical findings");
-    const warnIdx = texts.indexOf("Warnings");
+    const critIdx = texts.indexOf("CRITICAL FINDINGS");
+    const warnIdx = texts.indexOf("WARNINGS");
     expect(critIdx).toBeGreaterThan(-1);
     expect(warnIdx).toBeGreaterThan(-1);
     expect(critIdx).toBeLessThan(warnIdx);
   });
 
-  it("shows passed validations shell", () => {
+  it("shows passed validations count in the summary cards", () => {
     render(<ReportView session={buildSession()} />);
-    expect(screen.getByText(/Passed validations \(3\)/)).toBeInTheDocument();
+    expect(screen.getByText("PASSED")).toBeInTheDocument();
+    expect(screen.getByText("3")).toBeInTheDocument();
   });
 
   it("documents tab shows field rows and low-confidence emphasis", () => {
     render(<ReportView session={buildSession()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Documents" }));
+    fireEvent.click(screen.getByRole("button", { name: "DOCUMENTS" }));
     expect(screen.getByText("Shipper")).toBeInTheDocument();
     expect(screen.getByText("S")).toBeInTheDocument();
-    expect(screen.getByText("40%")).toBeInTheDocument();
+    expect(screen.getByText("very low")).toBeInTheDocument();
   });
 
   it("trajectory tab shows timeline", () => {
@@ -125,7 +126,7 @@ describe("ReportView", () => {
         })}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Trajectory" }));
+    fireEvent.click(screen.getByRole("button", { name: "TRAJECTORY" }));
     expect(screen.getByText("read")).toBeInTheDocument();
   });
 });

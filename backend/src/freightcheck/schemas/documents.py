@@ -13,8 +13,8 @@ class LineItem(BaseModel):
     `net_weight` is present in packing lists, absent in invoices.
     """
 
-    description: str
-    quantity: int
+    description: str | None = None
+    quantity: int | None = None
     unit_price: float | None = None
     net_weight: float | None = None
 
@@ -22,38 +22,38 @@ class LineItem(BaseModel):
 class BoLFields(BaseModel):
     """Structured fields extracted from a Bill of Lading."""
 
-    bill_of_lading_number: str
-    shipper: str
-    consignee: str
-    vessel_name: str
-    port_of_loading: str
-    port_of_discharge: str
-    container_numbers: list[str]
-    description_of_goods: str
-    gross_weight: float
-    incoterm: str
+    bill_of_lading_number: str | None = None
+    shipper: str | None = None
+    consignee: str | None = None
+    vessel_name: str | None = None
+    port_of_loading: str | None = None
+    port_of_discharge: str | None = None
+    container_numbers: list[str] | None = None
+    description_of_goods: str | None = None
+    gross_weight: float | None = None
+    incoterm: str | None = None
 
 
 class InvoiceFields(BaseModel):
     """Structured fields extracted from a Commercial Invoice."""
 
-    invoice_number: str
-    seller: str
-    buyer: str
-    invoice_date: str
-    line_items: list[LineItem]
-    total_value: float
-    currency: str
-    incoterm: str
+    invoice_number: str | None = None
+    seller: str | None = None
+    buyer: str | None = None
+    invoice_date: str | None = None
+    line_items: list[LineItem] | None = None
+    total_value: float | None = None
+    currency: str | None = None
+    incoterm: str | None = None
 
 
 class PackingListFields(BaseModel):
     """Structured fields extracted from a Packing List."""
 
-    total_packages: int
-    total_weight: float
-    container_numbers: list[str]
-    line_items: list[LineItem]
+    total_packages: int | None = None
+    total_weight: float | None = None
+    container_numbers: list[str] | None = None
+    line_items: list[LineItem] | None = None
 
 
 class ExtractionConfidence(BaseModel):
