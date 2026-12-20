@@ -11,24 +11,27 @@ agent from implementing the next milestone unless explicitly noted.
 
 ## Open
 
-### V2-M0 · Verify the Eval workflow run after the model fix
+### V2-M0 · Enable Gemini API billing (or otherwise raise the quota) for the full Eval run
 
-- **Status**: open — Q-010. Repository secrets and workflow re-enable are done
-  (see Completed). Manual run
-  [`50662834830`](https://github.com/Basit-Ali0/FreightCheck/actions/runs/50662834830),
-  dispatched on `main`, failed because the old `main` code defaults to
-  `gemini-2.5-flash`, which now returns `404 NOT_FOUND` for new users. The
-  V2-M0 `eval.yml` and model default fix (`gemini-3.5-flash-lite`) are on
-  `v2-overhaul` at commit `e089917`, not yet on `main`.
-- **What is needed**: Open **Actions → Eval → Run workflow**, choose branch
-  **`v2-overhaul`** (the "Use workflow from" selector), keep `suite=all` and
-  `max_cost_usd=2`, and run. After PR #3 merges, dispatch on `main` instead.
-  Confirm the run is green and the `eval-reports-<run_id>` artifact/summary is
+- **Status**: open — blocks Q-010. The first post-fix run
+  [`50666703297`](https://github.com/Basit-Ali0/FreightCheck/actions/runs/50666703297)
+  on `v2-overhaul` was cancelled after ~32 minutes because the Gemini API key
+  is on the free tier: **500 requests/day** for `gemini-3.5-flash-lite`, hit
+  15 seconds into the harness. The log shows 1,169 `429 RESOURCE_EXHAUSTED`
+  retry warnings; only 4 of 8 suites ran, and their reports are error-driven,
+  not valid threshold results. Details in `notes/eval_log.md`.
+- **What is needed**: enable billing on the Google AI Studio / Gemini API
+  project behind the `GEMINI_API_KEY` secret (paid tier), or provide a key with
+  a quota high enough for a full `--all` run (well over 1,000 model calls).
+  The `$2` workflow cap still applies to spend.
+- **Then**: Open **Actions → Eval → Run workflow**, choose branch
+  **`v2-overhaul`**, keep `suite=all` and `max_cost_usd=2`, and run. Confirm
+  the run is green and the `eval-reports-<run_id>` artifact/summary is
   produced. Optional: add repository variable `GEMINI_MODEL` only if you want
   a different model than the default `gemini-3.5-flash-lite`.
-- **Note**: The workflow runs live evaluation suites with a $2 cap. If the cap
-  is reached before all suites finish, the run intentionally fails with
-  `incomplete=true` and the reports record the reason.
+- **Note**: If the `$2` cap is reached before all suites finish, the run
+  intentionally fails with `incomplete=true` and the reports record the
+  reason. Free-tier quota, not the cap, caused this run's cancellation.
 
 ### V2-M0 · Review and merge the `v2-overhaul` pull request
 

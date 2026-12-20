@@ -124,3 +124,36 @@ next section.**
   in Actions and to obtain the first live harness report; tracked in Q-010 /
   `notes/manual_steps.md`. A live Eval harness run was not needed to diagnose
   the model 404, and the `$2` cap remains in force.
+
+## 2026-12-21 — Eval run `50666703297` cancelled: Gemini free-tier quota exhausted
+
+- Manual dispatch on `v2-overhaul` at `535ce2f`, `suite=all`,
+  `max_cost_usd=2`, model `gemini-3.5-flash-lite`. The job ran
+  19:00:59–19:32:50 UTC and ended **cancelled**, not failed. `eval.yml` has no
+  `timeout-minutes`, so this was a manual cancellation after ~32 minutes.
+- **Root cause**: the Gemini API key is on the free tier. The first
+  `429 RESOURCE_EXHAUSTED` appeared 15 seconds into the harness:
+  `Generate content requests per day limit exceeded on Free Tier`, limit
+  **500 requests/day** for `gemini-3.5-flash-lite`, with a suggested retry in
+  ~12h28m. The log contains **1,169** `agent.gemini_retry` warnings. Each call
+  retries up to 3 times with 2/4/6 s backoff, so the run kept crawling through
+  a dead quota instead of failing fast.
+- **Coverage**: only 4 of 8 suites produced reports — `extraction_accuracy`,
+  `confidence_calibration`, `grounding`, `mismatch_detection`. `cost`,
+  `false_positive`, `injection_defence`, and `latency` never ran.
+- **The four FAIL reports are not trustworthy quality results**: 30/50
+  extraction scenarios, 46/100 confidence scenarios, and 79/80 mismatch
+  scenarios recorded errors after the 429 retries. The apparent threshold
+  failures (`bol_accuracy` 0.86, `strict_document_accuracy` 0.12,
+  `overall_recall` 0.0, etc.) are error-driven, not evidence of a model or
+  rules regression.
+- The `$2` cost cap was never reached; quota, not spend, stopped the run.
+- **Required fix**: run the full suite with a billed Gemini API key (paid
+  tier). The free-tier 500 requests/day cannot complete an `--all` run, which
+  needs well over 1,000 model calls. After quota is available, rerun
+  **Actions → Eval** on `v2-overhaul` and only then treat the thresholds as
+  meaningful.
+- **Optional harness hardening** (not done yet): detect a 429 whose retry
+  delay is long or per-day, raise a clear quota-exhausted error immediately,
+  and avoid three retries per call. No threshold was changed and no test was
+  skipped.
