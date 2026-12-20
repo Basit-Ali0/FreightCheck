@@ -1,6 +1,6 @@
-# CI — backend lint/typecheck/pytest + frontend lint/typecheck/build.
+# CI - backend lint/typecheck/pytest + frontend lint/typecheck/test/build.
 # Live-Gemini / live-Mongo integration tests (marked `@pytest.mark.integration`)
-# are excluded here and run in `eval.yml` on secrets-backed workflows.
+# are excluded here because PR runners have no service credentials.
 
 name: CI
 
@@ -43,7 +43,7 @@ jobs:
         run: uv run pytest tests -m "not integration"
 
   frontend:
-    name: Frontend lint + typecheck + build
+    name: Frontend lint + typecheck + test + build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -66,6 +66,9 @@ jobs:
 
       - name: TypeScript typecheck
         run: npm run typecheck
+
+      - name: Vitest coverage
+        run: npm run test:coverage
 
       - name: Vite build
         run: npm run build
