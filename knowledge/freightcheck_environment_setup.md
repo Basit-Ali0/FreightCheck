@@ -105,7 +105,22 @@ No Docker required for local dev. Docker is used only for the production backend
 
 The frontend never holds secrets. `VITE_API_URL` is the only variable.
 
-### 3.3 `.env.example` (Backend)
+### 3.3 LangSmith (Optional)
+
+LangGraph integrates with LangSmith for trace inspection and debugging. To enable:
+
+1. Sign up at https://smith.langchain.com and generate an API key.
+2. Add the following environment variables to your backend `.env`:
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `LANGCHAIN_TRACING_V2` | no | — | Set to `true` to enable tracing |
+| `LANGCHAIN_API_KEY` | no (yes if tracing enabled) | — | LangSmith API key |
+| `LANGCHAIN_PROJECT` | no | — | Project name in LangSmith dashboard (e.g. `FreightCheck`) |
+
+LangGraph automatically picks up these variables at runtime — no code changes needed.
+
+### 3.4 `.env.example` (Backend)
 
 The committed `.env.example` file must contain all variables from §3.1 with placeholder or default values:
 
@@ -130,6 +145,11 @@ UPLOAD_CACHE_TTL_SECONDS=600
 
 LOG_LEVEL=INFO
 LOG_FORMAT=console
+
+# ---- LangSmith tracing (optional) ----
+# LANGCHAIN_TRACING_V2=true
+# LANGCHAIN_API_KEY=your-langsmith-api-key
+# LANGCHAIN_PROJECT=FreightCheck
 ```
 
 ### 3.4 `.env.example` (Frontend)
@@ -384,4 +404,4 @@ Not required for the first deploy, but worth noting:
 - **Custom domain on Vercel**: add a domain in project settings, update `ALLOWED_ORIGINS` on Render.
 - **Render auto-scale**: upgrade from free to a starter plan for multi-instance scale — not useful until traffic justifies it.
 - **Mongo shared cluster → dedicated**: when storage or ops needs exceed M0.
-- **LangSmith**: add `LANGSMITH_API_KEY` and enable in `logging_config.py` for trace inspection UI.
+- **LangSmith**: set `LANGCHAIN_TRACING_V2=true`, `LANGCHAIN_API_KEY`, and `LANGCHAIN_PROJECT` in the backend environment for trace inspection UI. See §3.3 for setup details.
