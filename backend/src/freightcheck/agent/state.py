@@ -6,6 +6,13 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal, TypedDict
 
 
+class PlannerQueueItem(TypedDict):
+    """Internal execute-tool queue item."""
+
+    tool_name: str
+    args: dict[str, Any]
+
+
 def append_list(left: list[Any] | None, right: list[Any] | None) -> list[Any]:
     """Additive list reducer: append new items."""
     if left is None:
@@ -57,7 +64,7 @@ class AgentState(TypedDict):
     extraction_confidence: Annotated[dict[str, dict[str, dict[str, Any]]], deep_merge]
 
     # FIFO queue: `{"tool_name": str, "args": dict}` (Flow Spec §2.3)
-    plan: list[dict[str, Any]]
+    plan: list[PlannerQueueItem]
     tool_calls: Annotated[list[dict[str, Any]], append_list]
     planner_decisions: Annotated[list[dict[str, Any]], append_list]
     iteration_count: Annotated[int, sum_ints]
@@ -72,5 +79,6 @@ class AgentState(TypedDict):
     tokens_used: Annotated[int, sum_ints]
     elapsed_ms: Annotated[int, sum_ints]
     error: Annotated[str | None, keep_first_error]
+    budget_exhausted_reason: str | None
 
     status: Literal["processing", "complete", "failed", "awaiting_review"]

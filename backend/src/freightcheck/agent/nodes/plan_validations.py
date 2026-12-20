@@ -169,6 +169,13 @@ async def plan_validations(state: AgentState) -> dict[str, Any]:
         "tokens_used": tokens,
         "elapsed_ms": elapsed_ms,
     }
+    log.info(
+        "agent.planner_decision",
+        session_id=state["session_id"],
+        iteration=iteration_next,
+        chosen_tool_count=len(chosen_names),
+        terminate=terminate,
+    )
     if synthetic_tool_calls:
         out["tool_calls"] = synthetic_tool_calls
     return out

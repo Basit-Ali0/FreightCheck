@@ -233,9 +233,14 @@ async def test_budget_max_iterations_runs_compile_report() -> None:
         app = build_graph()
         out = await app.ainvoke(state, {"configurable": {"thread_id": "sess-cap"}})
 
-    assert out["status"] == "complete"
+    assert out["status"] == "awaiting_review"
     assert planner_calls["n"] >= 3
     assert out["iteration_count"] >= 3
+    assert out["review_reasons"]
+    assert (
+        "budget" in out["report"]["summary"].lower()
+        or "deterministic baseline" in out["report"]["summary"].lower()
+    )
 
 
 @pytest.mark.asyncio

@@ -18,25 +18,25 @@ from freightcheck.schemas.documents import BoLFields, InvoiceFields, PackingList
 
 
 class StrFieldConfidence(BaseModel):
-    value: str
+    value: str | None
     confidence: float = Field(ge=0.0, le=1.0)
     rationale: str | None = None
 
 
 class FloatFieldConfidence(BaseModel):
-    value: float
+    value: float | None
     confidence: float = Field(ge=0.0, le=1.0)
     rationale: str | None = None
 
 
 class IntFieldConfidence(BaseModel):
-    value: int
+    value: int | None
     confidence: float = Field(ge=0.0, le=1.0)
     rationale: str | None = None
 
 
 class StrListFieldConfidence(BaseModel):
-    value: list[str]
+    value: list[str] | None
     confidence: float = Field(ge=0.0, le=1.0)
     rationale: str | None = None
 
@@ -148,7 +148,7 @@ def invoice_confidences_to_state_map(
     agg = c.line_items
     out["line_items"] = {
         "field": "line_items",
-        "value": [row.model_dump(mode="json") for row in f.line_items],
+        "value": [row.model_dump(mode="json") for row in (f.line_items or [])],
         "confidence": agg.confidence,
         "rationale": agg.rationale,
     }
@@ -175,7 +175,7 @@ def packing_list_confidences_to_state_map(
     agg = c.line_items
     out["line_items"] = {
         "field": "line_items",
-        "value": [row.model_dump(mode="json") for row in f.line_items],
+        "value": [row.model_dump(mode="json") for row in (f.line_items or [])],
         "confidence": agg.confidence,
         "rationale": agg.rationale,
     }
@@ -186,25 +186,25 @@ def packing_list_confidences_to_state_map(
 
 
 class ReExtractStringResult(BaseModel):
-    value: str
+    value: str | None
     confidence: float = Field(ge=0.0, le=1.0)
     rationale: str | None = None
 
 
 class ReExtractFloatResult(BaseModel):
-    value: float
+    value: float | None
     confidence: float = Field(ge=0.0, le=1.0)
     rationale: str | None = None
 
 
 class ReExtractIntResult(BaseModel):
-    value: int
+    value: int | None
     confidence: float = Field(ge=0.0, le=1.0)
     rationale: str | None = None
 
 
 class ReExtractStrListResult(BaseModel):
-    value: list[str]
+    value: list[str] | None
     confidence: float = Field(ge=0.0, le=1.0)
     rationale: str | None = None
 
@@ -255,8 +255,8 @@ class PlannerToolInvocation(BaseModel):
     severity: Literal["info", "warning", "critical"] | None = None
     description: str | None = None
     reason: str | None = None
-    evidence_doc_a: str | None = None
-    evidence_doc_b: str | None = None
+    evidence_doc_a: DocTypeWire | None = None
+    evidence_doc_b: DocTypeWire | None = None
     evidence_val_a_json: str | None = None
     evidence_val_b_json: str | None = None
 
@@ -313,8 +313,8 @@ def planner_invocation_to_args(tool_name: str, inv: PlannerToolInvocation) -> di
                 "evidence": {
                     "doc_a": inv.evidence_doc_a,
                     "doc_b": inv.evidence_doc_b,
-                    "val_a": parse_wire_json_value(inv.evidence_val_a_json),
-                    "val_b": parse_wire_json_value(inv.evidence_val_b_json),
+                    "val_a_json": inv.evidence_val_a_json,
+                    "val_b_json": inv.evidence_val_b_json,
                 },
             }
     elif tool_name == "escalate_to_human_review" and inv.reason is not None:

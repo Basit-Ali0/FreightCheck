@@ -104,6 +104,21 @@ def _extraction_confidence_low() -> ExtractionConfidence:
     )
 
 
+def _bol_fields_with_nulls() -> BoLFields:
+    return BoLFields(
+        bill_of_lading_number=None,
+        shipper=None,
+        consignee="Global Traders LLC",
+        vessel_name=None,
+        port_of_loading="Nhava Sheva, India",
+        port_of_discharge=None,
+        container_numbers=None,
+        description_of_goods=None,
+        gross_weight=None,
+        incoterm=None,
+    )
+
+
 def _evidence() -> Evidence:
     return Evidence(doc_a="bol", val_a="CIF", doc_b="invoice", val_b="FOB")
 
@@ -200,6 +215,7 @@ MODEL_FACTORIES = [
     pytest.param(_line_item_invoice, id="LineItem_invoice"),
     pytest.param(_line_item_packing, id="LineItem_packing"),
     pytest.param(_bol_fields, id="BoLFields"),
+    pytest.param(_bol_fields_with_nulls, id="BoLFields_with_nulls"),
     pytest.param(_invoice_fields, id="InvoiceFields"),
     pytest.param(_packing_list_fields, id="PackingListFields"),
     pytest.param(_extraction_confidence_high, id="ExtractionConfidence_high"),
@@ -319,6 +335,21 @@ def test_extraction_confidence_rejects_out_of_range() -> None:
         ExtractionConfidence(field="x", value=1, confidence=1.1)
     with pytest.raises(ValidationError):
         ExtractionConfidence(field="x", value=1, confidence=-0.1)
+
+
+def test_extraction_models_allow_null_when_source_text_is_missing() -> None:
+    """Prompt Templates require nulls when a field is not clearly present."""
+    bol = BoLFields(bill_of_lading_number=None, shipper=None)
+    invoice = InvoiceFields(invoice_number=None, line_items=None)
+    packing = PackingListFields(total_packages=None, container_numbers=None)
+    assert bol.bill_of_lading_number is None
+    assert invoice.line_items is None
+    assert packing.container_numbers is None
+
+
+def test_evidence_rejects_non_document_identifier() -> None:
+    with pytest.raises(ValidationError):
+        Evidence(doc_a="iso_6346_spec", val_a="X", doc_b="bol", val_b="Y")
 
 
 def test_audit_session_defaults_are_fresh_instances() -> None:

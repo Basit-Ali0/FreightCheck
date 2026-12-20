@@ -2,9 +2,11 @@
 """Validation, exception, report, and session-status models per Data Models spec section 1.3."""
 
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
+
+DocumentType = Literal["bol", "invoice", "packing_list"]
 
 
 class ValidationStatus(str, Enum):
@@ -36,9 +38,9 @@ class ValidationResult(BaseModel):
     """Output of a single validation tool call."""
 
     field: str
-    doc_a: str
+    doc_a: DocumentType
     val_a: Any
-    doc_b: str
+    doc_b: DocumentType
     val_b: Any
     status: ValidationStatus
     reason: str
@@ -47,9 +49,9 @@ class ValidationResult(BaseModel):
 class Evidence(BaseModel):
     """Traceability trail embedded inside every `ExceptionRecord`."""
 
-    doc_a: str
+    doc_a: DocumentType
     val_a: Any
-    doc_b: str
+    doc_b: DocumentType
     val_b: Any
 
 

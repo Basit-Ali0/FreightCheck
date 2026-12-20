@@ -63,6 +63,7 @@ def test_validate_field_match_numeric_within_tolerance_is_match() -> None:
     result = validate_field_match(ctx, "gross_weight", "bol", "packing_list", tolerance=0.5)
     assert result["status"] == ValidationStatus.MATCH.value
     assert ctx.validations == [result]
+    assert ctx.exceptions == []
 
 
 def test_validate_field_match_numeric_outside_tolerance_is_critical() -> None:
@@ -71,6 +72,8 @@ def test_validate_field_match_numeric_outside_tolerance_is_critical() -> None:
     )
     result = validate_field_match(ctx, "gross_weight", "bol", "packing_list", tolerance=0.5)
     assert result["status"] == ValidationStatus.CRITICAL_MISMATCH.value
+    assert len(ctx.exceptions) == 1
+    assert ctx.exceptions[0]["severity"] == ExceptionSeverity.CRITICAL.value
 
 
 def test_validate_field_match_string_exact_match() -> None:
@@ -83,6 +86,8 @@ def test_validate_field_match_string_different() -> None:
     ctx = _make_ctx(extracted={"bol": {"incoterm": "CIF"}, "invoice": {"incoterm": "FOB"}})
     result = validate_field_match(ctx, "incoterm", "bol", "invoice")
     assert result["status"] == ValidationStatus.CRITICAL_MISMATCH.value
+    assert len(ctx.exceptions) == 1
+    assert ctx.exceptions[0]["field"] == "incoterm"
 
 
 def test_validate_field_match_list_set_equality() -> None:
@@ -210,6 +215,30 @@ async def test_validate_field_semantic_missing_field_short_circuits(
     result = await validate_field_semantic(ctx, "shipper", "bol", "invoice")
     assert result["status"] == ValidationStatus.CRITICAL_MISMATCH.value
     assert called is False
+    assert len(ctx.exceptions) == 1
+
+
+async def test_currency_plausibility_maps_to_info_exception(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_call_gemini(**_kw: Any) -> tuple[_SemanticResponse, int]:
+        return _SemanticResponse(
+            status=ValidationStatus.CRITICAL_MISMATCH,
+            reason="Seller country and currency look unusual.",
+        ), 25
+
+    monkeypatch.setattr(tools.gemini, "call_gemini", fake_call_gemini)
+
+    ctx = _make_ctx(extracted={"invoice": {"currency": "BRL", "seller": "Acme GmbH"}})
+    result = await validate_field_semantic(
+        ctx,
+        "currency_seller_plausibility",
+        "invoice",
+        "invoice",
+    )
+    assert result["status"] == ValidationStatus.MINOR_MISMATCH.value
+    assert len(ctx.exceptions) == 1
+    assert ctx.exceptions[0]["severity"] == ExceptionSeverity.INFO.value
 
 
 # ---- re_extract_field ---------------------------------------------------
@@ -270,7 +299,7 @@ async def test_re_extract_field_rejects_line_items() -> None:
         extracted={"invoice": {"line_items": []}},
         confidence={
             "invoice": {"line_items": {"field": "line_items", "value": [], "confidence": 0.3}}
-        },  # noqa: E501
+        },
         raw={"invoice": "x"},
     )
     with pytest.raises(ToolArgsValidationError):
@@ -415,7 +444,7 @@ def test_check_container_number_format_flags_invalid_emits_warning_exception() -
     assert "MSCU1234567" in record["description"]
     assert record["evidence"]["doc_a"] == "bol"
     assert record["evidence"]["val_a"] == "MSCU1234567"
-    assert record["evidence"]["doc_b"] == "iso_6346_spec"
+    assert record["evidence"]["doc_b"] == "bol"
     assert "check digit" in record["evidence"]["val_b"] or "mod-11" in record["evidence"]["val_b"]
     assert record["exception_id"]
 

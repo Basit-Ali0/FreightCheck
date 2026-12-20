@@ -11,10 +11,11 @@ from datetime import UTC, datetime
 from typing import Any
 
 import structlog
-from fastapi import APIRouter, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse
+from structlog.contextvars import bind_contextvars, unbind_contextvars
 
-from freightcheck.agent.graph import build_graph, make_initial_state
+from freightcheck.agent.graph import get_default_graph, make_initial_state
 from freightcheck.errors import DatabaseError, DuplicateAuditError, SessionNotFoundError
 from freightcheck.schemas.api import AuditRequest, AuditResponse
 from freightcheck.schemas.audit import SessionStatus
@@ -27,10 +28,11 @@ log = structlog.get_logger()
 
 async def _run_agent(session_id: str, raw_texts: dict[str, str]) -> None:
     """Execute the LangGraph agent; write terminal status to Mongo on completion or crash."""
+    bind_contextvars(session_id=session_id)
     log.info("agent.started", session_id=session_id)
     store = get_mongo_session_store()
     try:
-        graph = build_graph()
+        graph = get_default_graph()
         initial_state = make_initial_state(session_id, raw_texts)
         await graph.ainvoke(
             initial_state,
@@ -55,15 +57,19 @@ async def _run_agent(session_id: str, raw_texts: dict[str, str]) -> None:
             )
         except Exception:
             log.exception("agent.error_persist_failed", session_id=session_id)
+    finally:
+        unbind_contextvars("session_id")
 
 
 @router.post("/audit", response_model=AuditResponse, status_code=201)
 async def trigger_audit(
+    request: Request,
     body: AuditRequest,
     background_tasks: BackgroundTasks,
 ) -> AuditResponse | JSONResponse:
     """Trigger the LangGraph agent for a previously uploaded session."""
     session_id = body.session_id
+    request.state.session_id = session_id
 
     # 1. Validate session_id exists in upload cache.
     # upload_cache.get raises SessionNotFoundError if absent or expired.

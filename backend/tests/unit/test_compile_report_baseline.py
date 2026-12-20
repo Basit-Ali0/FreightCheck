@@ -207,3 +207,46 @@ async def test_compile_report_weight_tolerance(monkeypatch: pytest.MonkeyPatch) 
     assert weight_args is not None
     assert weight_args.get("tolerance") == pytest.approx(0.5)
     assert weight_args.get("peer_field") == "total_weight"
+
+
+@pytest.mark.asyncio
+async def test_compile_report_raises_when_final_persist_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_dispatch(
+        tool_name: str,
+        args: dict[str, Any],
+        *_a: object,
+        **_k: object,
+    ) -> dict[str, Any]:
+        return {
+            "tool_call_id": "x",
+            "iteration": 1,
+            "tool_name": tool_name,
+            "args": args,
+            "result": {},
+            "started_at": "t0",
+            "completed_at": "t1",
+            "duration_ms": 1,
+            "status": "success",
+            "error": None,
+        }
+
+    async def fake_summary(**_kw: Any) -> tuple[RootModel[str], int]:
+        return RootModel[str](root="summary"), 0
+
+    failing_store = MagicMock()
+    failing_store.upsert_checkpoint_async = AsyncMock(side_effect=RuntimeError("mongo down"))
+
+    monkeypatch.setattr(_compile_report, "dispatch", fake_dispatch)
+    monkeypatch.setattr(_compile_report.gemini, "call_gemini", fake_summary)
+
+    with (
+        patch.object(
+            _compile_report.session_store,
+            "get_mongo_session_store",
+            return_value=failing_store,
+        ),
+        pytest.raises(RuntimeError, match="mongo down"),
+    ):
+        await _compile_report.compile_report(_state())

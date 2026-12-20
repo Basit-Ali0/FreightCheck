@@ -17,8 +17,9 @@ MongoWriteFn = Callable[[str, dict[str, Any]], None]
 
 
 def _strip_for_mongo(channel_values: dict[str, Any]) -> dict[str, Any]:
-    """Persistable projection: drop bulky `raw_texts` (Flow Spec §10)."""
-    doc = {k: v for k, v in channel_values.items() if k != "raw_texts"}
+    """Persistable projection: drop internal-only LangGraph working state."""
+    internal_only = {"raw_texts", "plan", "validations", "budget_exhausted_reason"}
+    doc = {k: v for k, v in channel_values.items() if k not in internal_only}
     err = doc.pop("error", None)
     doc["error_message"] = err
     return doc
