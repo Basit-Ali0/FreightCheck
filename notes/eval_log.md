@@ -64,12 +64,63 @@ in `notes/questions.md`.
   depends on V2-M1 dataset and V2-M2 LLM/cassette layers not yet built. See
   Q-009.
 
-### Live evaluation / M5 status
+### Live evaluation / M5 status (at time of initial baseline pass)
 
-Live model/database runs could not be executed in this environment:
-Gemini probe returns `403 PERMISSION_DENIED` (`Permission denied on the
-service`), and MongoDB `ping()` returns `False`, so
-`tests/integration/test_audit_live_m5.py -m integration` skips with
+Live model/database runs could not be executed in that first pass:
+Gemini probe returned `403 PERMISSION_DENIED` (`Permission denied on the
+service`), and MongoDB `ping()` returned `False`, so
+`tests/integration/test_audit_live_m5.py -m integration` skipped with
 `MongoDB not reachable for live /audit E2E test`. No live headline numbers
 were produced; no thresholds were lowered or skipped. Details are in
-`notes/m5_verification.md` and Q-010/Q-011.
+`notes/m5_verification.md` and Q-010/Q-011. **Superseded 2026-12-21 — see
+next section.**
+
+---
+
+## 2026-12-21 — Gemini model 404 fix, live M5 passing, Eval run diagnosis
+
+### Manual Eval workflow failure (`50662834830`)
+
+- The human added repository secrets `GEMINI_API_KEY` and `MONGODB_URI`,
+  re-enabled the `Eval` workflow, and dispatched it manually. Run
+  [`50662834830`](https://github.com/Basit-Ali0/FreightCheck/actions/runs/50662834830)
+  ran on `main` (old pre-V2-M0 workflow) with both secrets present, and failed
+  both live integration tests in 7.66 s.
+- **Root cause**: `backend/src/freightcheck/settings.py` defaulted
+  `GEMINI_MODEL` to `gemini-2.5-flash`, but the Gemini API now returns:
+  `404 NOT_FOUND. This model models/gemini-2.5-flash is no longer available
+  to new users. Please update your code to use models/gemini-3.5-flash-lite …`
+  The two failures were `test_live_upload_audit_poll_session_within_30s`
+  (session `7e23dfa8-df8e-4f8a-8c30-9e02258d88a9` ended `failed` in
+  `extract_all`) and `test_call_gemini_reports_nonzero_tokens`.
+- This was not a missing-secret failure (the secrets guard was not even in
+  `main`'s old workflow).
+
+### Fix and verification
+
+- Verified against the live Gemini API that `gemini-3.5-flash-lite` is listed
+  and supports both structured JSON output and native PDF input.
+- Changed the default model to `gemini-3.5-flash-lite` in
+  `backend/src/freightcheck/settings.py`, `backend/.env.example`, and
+  `.github/workflows/eval.yml`; the workflow honors an optional repository
+  variable `GEMINI_MODEL` override. Committed as `e089917`
+  (`fix: use available gemini-3.5-flash-lite model default`). Recorded Q-013.
+- **Live integration tests at `e089917`**:
+  `cd backend && uv run pytest tests -m integration -v`
+  → **2 passed, 197 deselected in 43.23s**
+  - `tests/integration/test_audit_live_m5.py::test_live_upload_audit_poll_session_within_30s` PASSED
+  - `tests/integration/test_gemini_live.py::test_call_gemini_reports_nonzero_tokens` PASSED
+- **Live M5 session**: `d8d535fd-9198-4afd-a4fe-dada98706aba`, status
+  `awaiting_review`, `iteration_count=3`, `tool_calls=14`,
+  `planner_decisions=3`, `tokens_used=14363`, `elapsed_ms=36723`,
+  `error_message=None`. Recorded in `notes/m5_verification.md`; Q-011
+  resolved.
+- **Offline checks at `e089917`**: `uv run pytest tests -m "not integration" -q`
+  → **197 passed, 2 deselected**; mocked eval smoke
+  (`tests/eval/test_suite_smoke_mocked.py`) → **1 passed**; `ruff check .`,
+  `ruff format --check .`, and `mypy src eval` pass. No threshold changed.
+- **Still open in GitHub**: dispatch `Eval` again from branch `v2-overhaul`
+  (or from `main` after PR #3 merges) to confirm the updated workflow succeeds
+  in Actions and to obtain the first live harness report; tracked in Q-010 /
+  `notes/manual_steps.md`. A live Eval harness run was not needed to diagnose
+  the model 404, and the `$2` cap remains in force.

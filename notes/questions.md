@@ -117,12 +117,12 @@ the bottom of the Open section).
 
 - **Raised**: 2026-12-20 during V2-M0
 - **Type**: environment
-- **Context**: The full evaluation workflow needs repository secrets; none are configured, so the old nightly/path-filtered workflow failed on every run and GitHub disabled it for inactivity. The agent cannot add repository secrets or re-enable the workflow.
+- **Context**: The full evaluation workflow needs repository secrets; none were configured initially, so the old nightly/path-filtered workflow failed on every run and GitHub disabled it for inactivity. The agent cannot add repository secrets or re-enable the workflow. On 2026-12-21 the user reported adding `GEMINI_API_KEY` and `MONGODB_URI` repository secrets and re-enabling the workflow. A manual dispatch run [`50662834830`](https://github.com/Basit-Ali0/FreightCheck/actions/runs/50662834830) then ran on `main` with both secrets present (masked in logs), but failed at the live integration step with `404 NOT_FOUND`: `gemini-2.5-flash` is no longer available to new users. The run also used the old `main` workflow, not the V2-M0 `eval.yml` (which is still only on `v2-overhaul` until PR #3 is merged).
 - **Spec references**:
   - `freightcheck_roadmap.md` §V2-M0 Human tasks: "add model and database secrets to GitHub; re-enable the Eval workflow in GitHub (it was disabled for inactivity); enable branch protection on `main` requiring the CI checks; merge the PR after review."
   - `freightcheck_evaluation_spec.md` §4 CI: full eval runs only on manual dispatch or `run-evals` label with default cost cap $2.
-- **What I did**: Rewrote `eval.yml` to manual-dispatch/label only with a default `$2` cost cap and an explicit secrets guard that names missing secrets without printing values. Recorded the missing-secret/re-enable tasks in `notes/manual_steps.md` and `notes/eval_log.md`.
-- **What I need from a human**: Add `GEMINI_API_KEY` and `MONGODB_URI` repository secrets, re-enable the Eval workflow, and trigger a manual/label run to confirm.
+- **What I did**: Rewrote `eval.yml` to manual-dispatch/label only with a default `$2` cost cap and an explicit secrets guard that names missing secrets without printing values. Added the secrets workflow step and fixed the model default to `gemini-3.5-flash-lite` in commit `e089917` (`backend/src/freightcheck/settings.py`, `backend/.env.example`, `.github/workflows/eval.yml`). The workflow also honors an optional repository variable `GEMINI_MODEL` as an override. Verified locally at `e089917`: both live integration tests pass (`2 passed in 43.23s`).
+- **What I need from a human**: Trigger **Eval** via manual dispatch from branch `v2-overhaul` (use the "Use workflow from" branch selector), with `suite=all` and `max_cost_usd=2`; after PR #3 merges, `main` will have the fixed workflow. Confirm the run is green and the `eval-reports` artifact/summary is produced. The earlier failed run was dispatched on `main`, which still has the pre-V2-M0 workflow and old model default.
 - **Blocking?**: yes for verifying the full eval workflow in GitHub; not for PR CI or local offline checks.
 - **Status**: open
 
@@ -130,14 +130,15 @@ the bottom of the Open section).
 
 - **Raised**: 2026-12-20 during V2-M0
 - **Type**: environment
-- **Context**: V2-M0 requires M5 live verification with a real model key against the local stack (upload, audit, fetch session, trajectory). MongoDB is now reachable (`PING_OK 1` against Atlas `cluster0.sppdn9l.mongodb.net`, database `freightcheck`) and the live test ran without skipping, creating session `d94fca2d-120a-4b26-bded-819b9f4fc900`. The configured `GEMINI_API_KEY` still returns `403 PERMISSION_DENIED` (`Permission denied on the service` on `generativelanguage.googleapis.com`) during `extract_all`, so the session ended `failed` with an empty trajectory (`iteration_count=0`, `tool_calls=0`, `planner_decisions=0`).
+- **Context**: V2-M0 requires M5 live verification with a real model key against the local stack (upload, audit, fetch session, trajectory). MongoDB is now reachable (`PING_OK 1` against Atlas `cluster0.sppdn9l.mongodb.net`, database `freightcheck`) and the live test ran without skipping, creating session `d94fca2d-120a-4b26-bded-819b9f4fc900`. The configured `GEMINI_API_KEY` returned `403 PERMISSION_DENIED` (`Permission denied on the service` on `generativelanguage.googleapis.com`) during `extract_all`, so the session ended `failed` with an empty trajectory (`iteration_count=0`, `tool_calls=0`, `planner_decisions=0`).
 - **Spec references**:
   - `freightcheck_roadmap.md` §V2-M0 Build: "Complete the M5 live verification with a real model key against the local stack: upload, audit, fetch session, trajectory. Record evidence in `notes/m5_verification.md`."
   - `freightcheck_roadmap.md` §V2-M0 Done when: "`notes/m5_verification.md` contains a real session id, its final status, and its trajectory length."
-- **What I did**: Ran the offline/non-live checks, provisioned Atlas access, ran the live test, and recorded the exact failure, session id, and trajectory counts in `notes/m5_verification.md`; did not fabricate a passing session id or claim live verification. No live thresholds or tests were loosened.
-- **What I need from a human**: Replace `GEMINI_API_KEY` in `backend/.env` (and later the GitHub Actions secret) with a valid Gemini API key that has access to `generativelanguage.googleapis.com` — an AI Studio key from https://aistudio.google.com/apikey, not an OAuth credential; do not paste it into chat. If a valid key still returns 403, enable the Generative Language API and check key restrictions in its Google Cloud project. Then run `cd backend && uv run pytest tests/integration/test_audit_live_m5.py -m integration -v -s` and record the passing session id/status/trajectory length.
-- **Blocking?**: yes for the live-M5 DoD item; not for the remaining V2-M0 baseline.
-- **Status**: open
+- **What I did**: Ran the offline/non-live checks, provisioned Atlas access, ran the live test, and recorded the exact failure, session id, and trajectory counts in `notes/m5_verification.md`; did not fabricate a passing session id or claim live verification. No live thresholds or tests were loosened. After the human replaced `GEMINI_API_KEY` and the model default was updated to `gemini-3.5-flash-lite` (commit `e089917`), reran `uv run pytest tests -m integration -v`: **2 passed in 43.23s**, including live M5 session `d8d535fd-9198-4afd-a4fe-dada98706aba` with status `awaiting_review`, `iteration_count=3`, `tool_calls=14`, `planner_decisions=3`, `tokens_used=14363`, `elapsed_ms=36723`, `error_message=None`.
+- **What I need from a human**: None — live verification now passes.
+- **Blocking?**: no
+- **Status**: resolved
+- **Resolution**: Replacement Gemini key plus model default `gemini-3.5-flash-lite` verified live on commit `e089917`; M5 DoD evidence recorded in `notes/m5_verification.md`. Resolved by agent verification on 2026-12-21.
 
 ### Q-012: Atlas database user granted `readWriteAnyDatabase` instead of database-scoped `readWrite`
 
@@ -148,6 +149,19 @@ the bottom of the Open section).
   - `freightcheck_environment_setup.md` §2.4: "**Database Access**: a database user with read and write on one database; strong generated password; copy it once."
 - **What I did**: Created user `freightcheck` with SCRAM password auth and the "Read and write to any database" role (`readWriteAnyDatabase`), no admin role. The cluster currently holds only the `freightcheck` database, so effective access for the app is the same; kept the user scoped by name and recorded the deviation here.
 - **What I need from a human**: Confirm whether to keep `readWriteAnyDatabase` for the MVP or replace it with a custom role / organization-level database-scoped role limited to `freightcheck` when available.
+- **Blocking?**: no
+- **Status**: open
+
+### Q-013: Default Gemini model moved from `gemini-2.5-flash` to `gemini-3.5-flash-lite`
+
+- **Raised**: 2026-12-21 during V2-M0
+- **Type**: environment
+- **Context**: The 2026-04-18 M3 decision kept `gemini-2.5-flash` as the configured model. On 2026-12-21, live calls with the replacement key returned `404 NOT_FOUND`: “This model `models/gemini-2.5-flash` is no longer available to new users. Please update your code to use `models/gemini-3.5-flash-lite` …”. The same 404 caused both failures in GitHub Eval run `50662834830`.
+- **Spec references**:
+  - `freightcheck_environment_setup.md` §2.1: "**Model ids** (`LLM_PRIMARY_MODEL`): v1 used `gemini-2.5-flash`. Confirm the current Flash-class model that accepts native PDF input and structured output, and set it. Model ids are configuration, never code."
+  - `notes/manual_steps.md` M3-2 (2026-04-18): "stay on `gemini-2.5-flash` with `temperature=0.0` … for the life of the project."
+- **What I did**: Changed the default `GEMINI_MODEL` to `gemini-3.5-flash-lite` in `backend/src/freightcheck/settings.py`, `backend/.env.example`, and `.github/workflows/eval.yml` (the workflow honors an optional `GEMINI_MODEL` repository variable override), commit `e089917`. Verified against the live API that `gemini-3.5-flash-lite` supports structured JSON output and native PDF input, and that both live integration tests pass. Left `docker-compose.yml`'s `gemini-2.5-pro` (still listed as available) and the historical knowledge note unchanged.
+- **What I need from a human**: Confirm `gemini-3.5-flash-lite` is acceptable for the MVP, or set `GEMINI_MODEL` (locally and as a GitHub repository variable) to another available Flash-class model. Also confirm the old 2026-04-18 M3-2 model decision is superseded.
 - **Blocking?**: no
 - **Status**: open
 
