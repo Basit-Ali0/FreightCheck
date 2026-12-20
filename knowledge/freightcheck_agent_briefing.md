@@ -1,277 +1,226 @@
 # FreightCheck — Agent Briefing
 
-**Version**: 1.0
+**Version**: 2.0
 **Status**: Active
 **Author**: Basit Ali
-**Last Updated**: 2026-04-18
+**Last Updated**: 2026-12-16
+**Supersedes**: v1.0 (2026-04-18)
 
 ---
 
 ## Read This First
 
-You are a coding agent building **FreightCheck**, a logistics document auditing system. Before writing any code, read the documents in the order below. The documents are the authoritative specification — when this briefing and a spec disagree, the spec wins. When two specs disagree, the **Data Models** spec wins because it is the single source of truth for every field name, type, and schema.
+You are a coding agent upgrading **FreightCheck**, a logistics document auditing system, from a working prototype (v1) to a product (v2). This briefing is your entry point. The other documents in `knowledge/` are the authoritative specification.
+
+**Order of authority** when documents disagree:
+
+1. **ADRs** (`knowledge/adr/`) record decisions that are hard to reverse. If a spec contradicts an ADR, the ADR wins.
+2. **Data Models** is the single source of truth for every field name, type, enum value, check id, and schema.
+3. The **spec that owns the topic** (for example Validation Rules for how a check computes, Error Handling for how something fails).
+4. `CONTEXT.md` is the glossary. Use its words, in code, comments, UI copy, and commit messages.
+5. This briefing and the Roadmap say what to build and in what order.
+
+If you find a contradiction you cannot resolve with this order, **stop and ask** (below). Do not pick a side silently.
 
 ---
 
 ## What You Are Building
 
-FreightCheck accepts three shipping PDFs (Bill of Lading, Commercial Invoice, Packing List), runs a **planner-driven LangGraph agent** that extracts structured fields and cross-validates them, and returns a severity-graded exception report with full agent trajectory.
+FreightCheck v2 takes a **packet** of shipping documents (a Bill of Lading, Commercial Invoice, and Packing List, as separate files or one combined PDF) from an upload, an email, the API, or an MCP client. It classifies and splits the pages, extracts fields with source references, checks the documents against each other and against the ERP's order record using **deterministic rules plus model reasoning**, explains each exception with the exact source text, recommends a resolution with a drafted message, and lets an **Operator** review, approve, and push the outcome to the ERP as a note and a status, never as a change to business data.
 
-The system is deliberately agentic: a Gemini-backed planner (via `bind_tools`) decides which validations to run based on what was extracted and how confident it is. All domain logic lives in deterministic tools. Every planner decision and tool call is persisted and exposed via the API.
+It remains a **planner-driven LangGraph agent** with a deterministic floor and a fully inspectable trajectory. New in v2: reference-order cross-check, resolutions with similar-case retrieval, a human review workflow, an ERP connector (ERPNext and a mock), an API with scoped keys and signed webhooks, an MCP server, a Python client and CLI, email intake, a record/replay model layer, a labelled evaluation dataset with baselines, and a polished product UI.
 
-**Non-negotiables** (if you violate any of these, stop and re-read):
-1. **Never invent prompts.** All prompts are defined verbatim in the Prompt Templates spec. If you need a prompt that isn't defined, add it there first, then reference it in code. Do not construct prompts inline in nodes or tools.
-2. **Never invent field names.** All extraction and validation field names come from the Data Models spec. Canonical names are the identifiers used everywhere — Pydantic, Mongo, API, TypeScript. No abbreviations, no synonyms.
-3. **Never store PDFs.** PDFs are held in memory only during text extraction. Only structured fields, confidence scores, exceptions, and trajectory are persisted.
-4. **Never commit secrets.** `.env` is gitignored. `.env.example` is the template. `GEMINI_API_KEY` and `MONGODB_URI` are set in deployment environments only.
-5. **Never hallucinate field values.** Extraction prompts require source-grounded output. If a field isn't present in the document, the model returns `null` with low confidence and a rationale — not a guessed value.
+---
+
+## Starting Point
+
+As of **2026-12-14** the repository has a substantial v1 prototype in the working tree, with a large **uncommitted** round of work (backend schemas, SSE streaming, a review-resolution endpoint, a redesigned frontend, Docker and CI changes). Published `main` is older than the working tree. The evaluation harness is failing in CI and was disabled for inactivity, live end-to-end verification (v1 M5) is incomplete, and the README has placeholders. **Milestone V2-M0 exists to fix this first.** Do not start feature work until it is done.
+
+---
+
+## Non-Negotiables
+
+If you are about to violate one, stop and re-read the relevant spec.
+
+1. **Never invent prompts.** Every prompt is in Prompt Templates. Need a new one? Add it there first, then reference it. No prompt is built inline.
+2. **Never invent names.** Field names, enum values, check ids, error codes, routes, and collection names come from the specs. Add to the spec first.
+3. **Rules decide; models read and explain** (ADR 0001). Severity comes from the severity table, never from a model. A planner-raised exception is capped at `warning`.
+4. **The ERP is the source of truth** (ADR 0002). FreightCheck writes only one note and its own status field, through `push_outcome`. The connector interface has no other write.
+5. **Nothing is approved, sent, or pushed without an Operator action.** Auto-clear never approves and never pushes.
+6. **Originals exist only in the object store, with retention** (ADR 0003). Never in Mongo, never as stray files, never in logs.
+7. **Never hallucinate field values.** A value not in the document is `null` with low confidence and a rationale. Every non-null value carries a source reference.
+8. **Real documents never reach a provider declared to train on submitted data.** The data-class policy fails closed. Fixtures, cassettes, and the repository contain synthetic data only.
+9. **Document text is untrusted.** Fence it in prompts, mark it in every API, MCP, and UI output, never render it as HTML, never put it in webhooks, the audit log, or error messages.
+10. **Never commit secrets**, real documents, consent files, or generated datasets.
+11. **Never lower a threshold, tolerance, or expectation to make a test or evaluation pass.** Record the concern and stop.
+12. **Never call a model, the real ERP, or the network in a default test.**
 
 ---
 
 ## Required Reading Order
 
-Read every document completely before starting the milestone that needs it. Do not skim.
+Read every document **completely** before starting the milestone that needs it. The Roadmap lists exactly which documents each milestone needs.
 
-| # | Document | Read before starting | Purpose |
+| # | Document | Read before | Purpose |
 |---|---|---|---|
-| 1 | `freightcheck_agent_briefing.md` | (this doc) | Entry point, milestones, Definition of Done |
-| 2 | `freightcheck_prd.md` | Any work | Scope, non-goals, success criteria — read §1 (Executive Summary) and §2.3 (Non-Goals) in full. The rest is useful context but not line-by-line mandatory |
-| 3 | `freightcheck_system_design.md` | Any code | Architecture, component boundaries, error boundaries, deployment topology. §5 is the load-bearing section for the agent |
-| 4 | `freightcheck_data_models.md` | Any schema, any code touching fields | **Single source of truth.** Every field name, type, Pydantic model, Mongo doc shape, TS interface |
-| 5 | `freightcheck_api_contract.md` | Any backend endpoint or frontend API call | Request/response shapes, status codes, polling logic |
-| 6 | `freightcheck_langgraph_flow.md` | Any agent node or edge | Graph definition, per-node contracts, state reducers, tool registry, checkpointing |
-| 7 | `freightcheck_prompt_templates.md` | Any Gemini call | **Verbatim prompts.** Extraction, planner, semantic validator, re-extraction, retry, summary. Injection defence wording |
-| 8 | `freightcheck_implementation_rules.md` | Any file creation | Folder structure, naming, logging format, config, dependencies |
-| 9 | `freightcheck_error_handling.md` | Any node, any tool, any endpoint | Agent-internal errors, retry policy, budget exhaustion, tool dispatch errors |
-| 10 | `freightcheck_environment_setup.md` | Local dev, deploy | Env vars, `.env.example`, Mongo setup, Gemini setup, deploy steps |
-| 11 | `freightcheck_frontend_spec.md` | Any frontend work | Component tree, pages, state, per-component API calls, styling |
-| 12 | `freightcheck_testing_spec.md` | Any test | Unit/integration structure, Gemini mocking, coverage targets, CI |
-| 13 | `freightcheck_evaluation_spec.md` | Agent MVP completion | Synthetic generator, eval suites, metrics, pass thresholds |
+| 1 | `freightcheck_agent_briefing.md` | Anything | This document |
+| 2 | `CONTEXT.md` | Anything | Glossary: what every term means |
+| 3 | `adr/0001…0006` | Anything | The hard-to-reverse decisions |
+| 4 | `freightcheck_roadmap.md` | Anything | Milestones, order, definitions of done, human tasks |
+| 5 | `freightcheck_prd.md` | Any feature work | Scope, users, stories, success targets, non-goals |
+| 6 | `freightcheck_system_design.md` | Any code | Architecture, runtime, storage, integration surfaces, error boundaries |
+| 7 | `freightcheck_data_models.md` | Any schema or field | **Single source of truth** for names and types |
+| 8 | `freightcheck_validation_rules_spec.md` | Any check or tool | How every rule computes; test vectors |
+| 9 | `freightcheck_langgraph_flow.md` | Any agent code | Graph, nodes, tools, state, resume, running |
+| 10 | `freightcheck_prompt_templates.md` | Any model call | Every prompt verbatim |
+| 11 | `freightcheck_error_handling.md` | Any node, tool, endpoint, integration | Error classes, retries, budgets, messages |
+| 12 | `freightcheck_api_contract.md` | Any endpoint or API call | Routes, bodies, errors, streaming |
+| 13 | `freightcheck_hitl_review_spec.md` | Review, approval, audit log, study | The Operator workflow |
+| 14 | `freightcheck_integrations_spec.md` | Webhooks, ERP, email, client, CLI | The integration surfaces |
+| 15 | `freightcheck_mcp_server_spec.md` | The MCP server | Tools, scopes, confirmation protocol |
+| 16 | `freightcheck_synthetic_data_spec.md` | Dataset generation | Truth, mutations, templates, splits |
+| 17 | `freightcheck_evaluation_spec.md` | Any evaluation work | Suites, metrics, thresholds, harness, study |
+| 18 | `freightcheck_testing_spec.md` | Any test | Test categories, doubles, safety tests, CI |
+| 19 | `freightcheck_implementation_rules.md` | Any file creation | Layout, conventions, dependencies, commits |
+| 20 | `freightcheck_environment_setup.md` | Local dev, deploy | Variables, accounts, deployment |
+| 21 | `freightcheck_frontend_spec.md` | Any frontend work | Pages, components, data layer, visual language |
 
 ---
 
 ## Build Milestones
 
-Each milestone has a **Definition of Done (DoD)**. Do not claim a milestone complete until every DoD item is checked. Do not start the next milestone until the current one is done.
+The **Roadmap** defines each milestone's purpose, what to build, **definition of done**, and the human tasks that are not yours. It is the only place the definitions of done are written; do not work from a paraphrase. Summary:
 
-### Milestone 0 — Repository Setup
+| Milestone | Name | Needs (besides the Roadmap's list) |
+|---|---|---|
+| **V2-M0** | Stabilise the baseline | The existing code. First, always |
+| **V2-M1** | Data foundation | Synthetic Data Spec, Evaluation Spec |
+| **V2-M2** | LLM layer | Error Handling §2, Testing Spec §3 |
+| **V2-M3** | Intake, classification, native extraction, grounding | ADR 0003 (accepted) |
+| **V2-M4** | Reconciliation and baselines | Validation Rules Spec |
+| **V2-M5** | Resolutions and similar cases | ADR 0004 |
+| **V2-M6** | Review workflow | HITL Review Spec |
+| **V2-M7** | ERP connector | Integrations Spec §3, ADR 0002 |
+| **V2-M8** | Integration surfaces | API Contract, Integrations Spec, MCP Server Spec, ADR 0006 |
+| **V2-M9** | Product UI | Frontend Spec |
+| **V2-M10** | Deploy and publish | Environment Setup |
+| **V2-M11** | Fine-tuning experiment (optional) | Only after V2-M10 and with the owner's opt-in |
 
-**Read**: Agent Briefing, Implementation Rules, Environment & Setup.
-
-**Build**:
-- Repo skeleton per Implementation Rules §Folder Structure
-- `pyproject.toml` (backend) and `package.json` (frontend) with pinned dependencies from Implementation Rules §Dependencies
-- `.env.example`, `.gitignore`, `README.md` (minimal — full README comes in Milestone 7)
-- Ruff, Black, pytest configured for backend
-- ESLint, Prettier, Vitest configured for frontend
-- GitHub Actions: lint + typecheck on PR (no tests yet)
-
-**Definition of Done**:
-- [ ] `uv sync` (or `pip install -e .`) succeeds in `backend/`
-- [ ] `npm install` succeeds in `frontend/`
-- [ ] `ruff check backend/` returns 0 errors
-- [ ] `mypy backend/` returns 0 errors
-- [ ] `npm run typecheck` in `frontend/` returns 0 errors
-- [ ] `.env.example` lists every variable documented in Environment & Setup
-- [ ] No secrets committed (check `git log -p`)
-- [ ] CI passes on an empty PR
-
----
-
-### Milestone 1 — Schemas & Data Contracts
-
-**Read**: Data Models (complete), API Contract (complete).
-
-**Build**:
-- Every Pydantic model from Data Models §1: `LineItem`, `BoLFields`, `InvoiceFields`, `PackingListFields`, `ExtractionConfidence`, `ExtractedDocument`, `ValidationStatus`, `ExceptionSeverity`, `ValidationResult`, `Evidence`, `ExceptionRecord`, `AuditReport`, `SessionStatus` (including `AWAITING_REVIEW`), `ToolCall`, `PlannerDecision`, `AuditSession`, all API request/response models, `TrajectoryResponse`
-- The `AgentState` TypedDict from Data Models §2, exactly as specified
-- Every TypeScript interface from Data Models §4 in `frontend/src/types/index.ts`
-- Unit tests validating every Pydantic model roundtrips through `.model_dump()` + `.model_validate()`
-
-**Definition of Done**:
-- [ ] All model files exist at paths specified by Implementation Rules
-- [ ] `pytest backend/tests/test_schemas.py` passes with every model roundtrip tested
-- [ ] `mypy backend/` passes
-- [ ] TypeScript interfaces compile with `strict: true`
-- [ ] Field names in Pydantic, TS, and the Mongo schema example in Data Models §3 are character-identical (no casing drift)
-
----
-
-### Milestone 2 — PDF Parsing & Upload Endpoint
-
-**Read**: System Design §3.3, API Contract `POST /upload`, Error Handling Spec.
-
-**Build**:
-- `services/pdf_parser.py` — PyMuPDF wrapper, in-memory only, `ImageOnlyPDFError` detection
-- `POST /upload` endpoint per API Contract
-- Short-lived in-memory cache mapping `session_id → raw_texts` (expires in 10 minutes; keyed by uuid4). This is consumed by `POST /audit`
-- Unit tests: happy path, non-PDF, oversized file, scanned PDF, corrupted PDF
-
-**Definition of Done**:
-- [ ] `curl -F bol=@a.pdf -F invoice=@b.pdf -F packing_list=@c.pdf /upload` returns a valid `UploadResponse`
-- [ ] All four error cases (`MissingDocumentError`, `InvalidFileTypeError`, `FileTooLargeError`, `ImageOnlyPDFError`) return the exact error shape from API Contract
-- [ ] No file writes to disk during upload (verify via filesystem monitoring in test)
-- [ ] `pytest` for the endpoint and parser passes
-- [ ] No ruff/mypy errors
-
----
-
-### Milestone 3 — Agent Tools (No Planner Yet)
-
-**Read**: System Design §5.5, Data Models §5 (Validation Catalogue), Prompt Templates (for semantic validator prompt).
-
-**Build**:
-- `agent/tools.py` with every tool defined in System Design §5.5: `validate_field_match`, `validate_field_semantic`, `re_extract_field`, `check_container_consistency`, `check_incoterm_port_plausibility`, `check_container_number_format`, `flag_exception`, `escalate_to_human_review`
-- `TOOL_REGISTRY: dict[str, Tool]` containing all of the above, keyed by name
-- `services/gemini.py` — Gemini wrapper with retries, token accounting, and injection-defence delimiter helpers
-- Unit tests for **every** tool with mocked Gemini (fixtures from Testing Spec)
-
-**Definition of Done**:
-- [ ] Every tool in System Design §5.5 exists, is registered in `TOOL_REGISTRY`, and has a docstring copied verbatim from the spec
-- [ ] Every tool has at least one unit test for its happy path and one for an edge case
-- [ ] `check_container_number_format` correctly validates and rejects ISO 6346 check digits (test with known-good and known-bad numbers from Testing Spec)
-- [ ] Gemini wrapper correctly parses retry-on-malformed-JSON behaviour per Error Handling Spec
-- [ ] Token accounting on Gemini calls returns non-zero usage in a live test (marked `@pytest.mark.integration`)
-
----
-
-### Milestone 4 — LangGraph Agent
-
-**Read**: LangGraph Flow Spec (complete), System Design §5 (complete), Prompt Templates (extraction and planner prompts).
-
-**Build**:
-- `agent/graph.py` — full LangGraph graph with nodes: `extract_all`, `plan_validations`, `execute_tool`, `reflect`, `compile_report`. Edges exactly as LangGraph Flow Spec §Edges.
-- `agent/state.py` — state reducers per LangGraph Flow Spec §Reducers
-- `agent/checkpointing.py` — writes `AuditSession` to MongoDB after every node
-- Budget enforcement per System Design §5.6 (iterations, tokens, time)
-- Integration test: full agent run with mocked Gemini responses, asserting the trajectory matches expected tool-call sequence
-
-**Definition of Done**:
-- [ ] Graph compiles (`graph.compile()` returns a Runnable)
-- [ ] A happy-path integration test runs end-to-end with mocked Gemini in under 2 seconds
-- [ ] Budget exhaustion test: mock Gemini to always return `terminate=false` — verify the graph terminates at `MAX_ITERATIONS` and `compile_report` runs the deterministic baseline
-- [ ] Low-confidence test: mock one extraction to return confidence 0.4 — verify `status="awaiting_review"` and `review_reasons` is populated
-- [ ] Injection test: inject a malicious prompt string into a raw_text fixture — verify the planner does not produce a tool name outside the registry
-- [ ] After every node, the Mongo document reflects the latest state (verified by mocking the Mongo client and asserting write count)
-
----
-
-### Milestone 5 — API Endpoints
-
-**Read**: API Contract (complete), Error Handling Spec.
-
-**Build**:
-- `POST /audit` — creates `AuditSession`, spawns agent as FastAPI background task, returns immediately
-- `GET /sessions` — list with pagination-free ordering by `created_at` desc
-- `GET /sessions/:id` — full session detail
-- `GET /sessions/:id/trajectory` — lightweight trajectory-only response
-- CORS configured per System Design §8
-- All error shapes from API Contract implemented
-- Integration tests for every endpoint covering success, 404, and one error case each
-
-**Definition of Done**:
-- [ ] Every endpoint in API Contract exists and returns the documented shape
-- [ ] `curl` examples from API Contract work against the running service
-- [ ] Polling from a test client completes a full happy-path audit in < 30s against a live Gemini key (marked `@pytest.mark.integration`)
-- [ ] OpenAPI docs (`/docs`) render correctly and response schemas match API Contract word-for-word
-- [ ] CORS rejects requests from origins not in `ALLOWED_ORIGINS`
-
----
-
-### Milestone 6 — Frontend
-
-**Read**: Frontend Spec (complete), API Contract (complete).
-
-**Build**: everything in Frontend Spec.
-
-**Definition of Done**:
-- [ ] All pages from Frontend Spec §Pages render without console errors
-- [ ] Upload → audit → report flow works end-to-end against a running backend
-- [ ] Trajectory view renders both planner decisions and tool calls, with correct ordering
-- [ ] `awaiting_review` banner appears when status is `awaiting_review`, with `review_reasons` listed
-- [ ] Confidence pills appear on fields with confidence < 0.9 and are highlighted distinctly for < 0.5
-- [ ] All TypeScript types come from `src/types/index.ts` — no inline interfaces in components
-- [ ] Vitest suite passes; coverage meets Testing Spec targets
-- [ ] Frontend builds with `npm run build` producing no warnings
-
----
-
-### Milestone 7 — Evaluation Harness
-
-**Read**: Evaluation Spec (complete).
-
-**Build**:
-- `eval/synthetic_generator.py` — deterministic synthetic document set generator per Evaluation Spec
-- `eval/suites/` — one file per suite (extraction accuracy, confidence calibration, grounding, mismatch detection, false positive, trajectory correctness, latency, cost)
-- `eval/run.py` — CLI entry point; outputs a report per Evaluation Spec §Reporting Format
-- CI job that runs the full eval suite on prompt or schema changes
-
-**Definition of Done**:
-- [ ] `python -m eval.run` produces a JSON + markdown report for every suite
-- [ ] All target metrics from Evaluation Spec meet or exceed pass thresholds (or the failing suite is explicitly documented)
-- [ ] Synthetic generator is deterministic: running twice with the same seed produces byte-identical documents
-- [ ] CI runs the eval harness and fails if any pass threshold regresses
-
----
-
-### Milestone 8 — Deployment
-
-**Read**: Environment & Setup, System Design §8.
-
-**Build**:
-- Render config for backend (`render.yaml`)
-- Vercel config for frontend (`vercel.json`)
-- Production env vars set in both platforms
-- README with deployed URLs, demo flow, "what interesting thing this caught" example
-
-**Definition of Done**:
-- [ ] Backend deployed and responds to `GET /health` (add this endpoint if not already present)
-- [ ] Frontend deployed and completes a full audit against the deployed backend
-- [ ] README contains: deployed URL, 15-second GIF or screenshot, one concrete example of a caught discrepancy with trajectory
-- [ ] No secrets in deployed logs (verified by a log scan)
-- [ ] CORS in production only allows the Vercel domain
+**Rules**: one milestone at a time, in order; the predecessor's definition of done must be fully checked; a milestone with a failing test, lint error, or type error is not done; every headline number you report goes into `notes/eval_log.md`.
 
 ---
 
 ## How You Work
 
-### Before Writing Code
+### Before writing code
 
-1. Confirm you have read every document listed for the current milestone.
-2. Confirm the current milestone's predecessor is DoD-complete.
-3. Open the current milestone's section in this doc and re-read the DoD.
-4. Make a short plan. If the plan requires any information not in the specs, **stop and ask** rather than invent.
+1. Confirm you have read every document listed for the milestone.
+2. Confirm the previous milestone is done.
+3. Re-read this milestone's definition of done in the Roadmap.
+4. Make a short plan. If it needs information that is not in the specs, **stop and ask**; do not invent.
+5. If the milestone needs a schema, field, tool, prompt, or route that no spec defines, **update the spec first** (Data Models first for anything schema-related), then write code.
 
-### While Writing Code
+### While writing code
 
-1. **If a spec is ambiguous**, prefer the interpretation that is more explicit, more testable, and more conservative. Write a short note in `notes/questions.md` describing the ambiguity and what you chose.
-2. **If a spec appears wrong**, do not silently contradict it. Write your concern in `notes/questions.md` and continue using the spec's version. Humans resolve spec conflicts, not you.
-3. **Never hardcode values that belong in config** (env vars, budgets, ports, URLs). Config goes in `settings.py` (backend) or `vite.config.ts` (frontend) and is loaded from env.
-4. **Never skip a test to "save time".** Testing Spec is part of the DoD. A milestone with failing tests is not done.
+1. **Ambiguity**: choose the interpretation that is more explicit, more testable, and more conservative, and note it in `notes/questions.md` with what you chose.
+2. **A spec that looks wrong**: do not silently contradict it. Write the concern in `notes/questions.md`, keep following the spec, and let a human resolve it.
+3. **Configuration**: never hard-code a value that has a setting (Environment Setup §3).
+4. **Tests**: write them with the code. Never skip or loosen a test to save time. A safety test (Testing Spec §8) is changed only with the owner's agreement, recorded in `notes/questions.md`.
+5. **Commits**: small, atomic, imperative, milestone-tagged PRs (Implementation Rules §8). Never commit a broken state.
+6. **Models in tests**: replay or scripted only. Live calls happen only in the live suite and evaluation runs.
 
-### After Writing Code
+### After writing code
 
-1. Run every local check (ruff, mypy, pytest, eslint, vitest) before declaring the milestone done.
-2. Walk through the milestone's DoD line by line. Uncheck any item you cannot verify.
-3. If any DoD item fails, return to code — do not proceed.
+Run every local check, and the checks must pass:
+
+```bash
+# backend
+cd backend && ruff check . && ruff format --check . && mypy --strict src
+uv run pytest -m "not live and not erpnext and not atlas" --cov
+python -m eval.run --subset smoke --mode replay
+# client
+cd ../client && ruff check . && mypy --strict src && uv run pytest
+# frontend
+cd ../frontend && npm run lint && npm run typecheck && npm run test && npm run build
+npm run test:e2e
+```
+
+Then walk the milestone's definition of done line by line and uncheck anything you cannot verify. If any item fails, return to the code; do not proceed.
+
+### Working notes
+
+Keep these in `notes/` (committed):
+
+| File | Purpose |
+|---|---|
+| `questions.md` | Ambiguities, spec concerns, and the choice you made |
+| `eval_log.md` | Dated entries: dataset version, manifest hash, git commit, prompt versions, headline numbers; also records of tests shown to fail then pass |
+| `manual_steps.md` | Human tasks completed (accounts, keys, terms checked, ERP verification) |
+| `m5_verification.md` | The v1 live end-to-end verification (completed in V2-M0) |
 
 ---
 
 ## When To Stop And Ask
 
-You must stop and ask a human in any of these cases:
+Stop and ask a human in any of these cases:
 
-- A spec document contradicts another spec document in a way you cannot resolve by reading the priority order (Data Models > others).
-- A required environment variable, API key, or external resource is unavailable.
-- A test is failing and you cannot determine whether the fix belongs in the code or the spec.
-- You would need to invent a prompt, a field name, an endpoint, or a Pydantic model not in any spec.
-- You believe a spec is materially wrong (not just ambiguous).
-- A dependency version in Implementation Rules is no longer available or has known security issues.
+- Two documents contradict each other and the order of authority does not settle it, or a spec contradicts an ADR.
+- A milestone's gate is not met (for example an ADR that must be accepted is `Proposed`).
+- A required key, account, or external resource is unavailable.
+- A step needs a **human task** you have not been told is done.
+- A test or evaluation fails and you cannot tell whether the code or the spec is wrong.
+- You would need to invent a prompt, field, check, route, error code, or model.
+- A free-tier limit blocks an evaluation and no cached result exists.
+- A dependency in Implementation Rules §6 is unavailable or has a known security problem.
+- You believe a spec is materially wrong, or a safety guarantee cannot be met as written.
+- Real documents or credentials would have to enter the repository, a log, or a free-tier provider.
 
 Do not guess. Asking takes less time than unwinding wrong work.
 
 ---
 
+## Quick Reference
+
+### Terms
+
+| v1 | v2 |
+|---|---|
+| Three-document upload with slots | A **packet** of 1–6 files; labels are optional |
+| Audit session | **Audit session** (unchanged in data); the UI says **Shipment** |
+| Exception | **Exception** (unchanged); a **Disposition** records the Operator's decision on it |
+| "Review" status only | `awaiting_review` plus `resolved`; **review-complete** closes a review |
+| `GeminiAPIError` | `LlmProviderError` (Gemini subclass kept) |
+| `services/gemini.py` | `services/llm/` |
+| Polling | Event stream (fetch-based SSE) with polling fallback |
+| LangSmith | Langfuse |
+| Render | Cloud Run |
+
+### Names you will use constantly
+
+Documents `bol`, `invoice`, `packing_list`; evidence side `reference`; statuses `received`, `processing`, `complete`, `awaiting_review`, `failed`, `resolved`; severities `info`, `warning`, `critical`; resolution actions `request_amended_invoice`, `request_amended_packing_list`, `request_bl_amendment`, `accept_within_tolerance`, `hold_shipment`, `escalate`; scopes `read`, `write`, `admin`; data classes `synthetic`, `real`; model roles `primary`, `comparison`, `generator`, `embedding`; modes `live`, `record`, `replay`.
+
+### Human tasks
+
+Each milestone in the Roadmap lists steps only the owner can do (secrets, accounts, terms checks, hand-checking data, ERP verification, the review-time study, real documents, the demo video). Say clearly when you are blocked on one; do not work around it.
+
+---
+
 ## Success Means
 
-The system passes every DoD across all milestones, every eval suite meets its pass threshold, the deployed demo works end-to-end, and the trajectory view makes the agent's decisions fully inspectable to a non-technical user. A freight analyst using the deployed demo should be able to verify the agent's reasoning without reading any code.
+Every definition of done in the Roadmap is satisfied; every evaluation suite meets its threshold or the shortfall is documented honestly (Evaluation Spec); the safety tests pass; the public demo works end to end without keys; the ERP path works against a real ERPNext; the metrics page shows measured results with their caveats; and an Operator can verify any exception from the source text in seconds, without reading code.
+
+---
+
+## Changes From v1
+
+| Area | v1 | v2 |
+|---|---|---|
+| Input | 3 labelled PDFs | Packets from 4 sources, combined PDFs, scans |
+| Trust | Confidence | Source references, grounding, calibration |
+| Output | Exception report | Plus resolutions, similar cases, review workflow, ERP write-back |
+| Integration | None | API, webhooks, MCP, client and CLI, email, ERP |
+| Models | One provider | Roles, record/replay, data-class policy |
+| Evaluation | 9 suites on small synthetic sets | 18 suites, labelled dataset, baselines, tiers, study protocol |
+| Documents | Never stored | Stored with retention |
+| Specs | 13 documents | 20 documents (including the glossary) and 6 ADRs |
+| Milestones | M0–M8 | V2-M0–V2-M11 (in the Roadmap) |
