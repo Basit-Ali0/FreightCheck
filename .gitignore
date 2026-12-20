@@ -21,6 +21,17 @@ frontend/coverage/
 # Eval outputs
 backend/eval/reports/
 
+# Scratch, local logs, and generated reports
+scratch/
+*.log
+*.tmp
+frontend/playwright-report/
+frontend/test-results/
+
+# Placeholder docs assets (replace with a real deployed screenshot/GIF)
+docs/images/trajectory-demo-placeholder.svg
+docs/*.zip
+
 # IDE
 .vscode/
 .idea/
