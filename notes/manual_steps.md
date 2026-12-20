@@ -11,13 +11,18 @@ agent from implementing the next milestone unless explicitly noted.
 
 ## Open
 
-### V2-M0 · Live M5 verification credentials (local stack)
+### V2-M0 · Live M5 verification — valid Gemini API key
 
-- **Status**: blocked — see Q-011 and `notes/m5_verification.md`.
-- **What is needed**: a valid `GEMINI_API_KEY` with access to
-  `generativelanguage.googleapis.com` (current local key returns
-  `403 PERMISSION_DENIED`) and a reachable `MONGODB_URI` (current ping returns
-  `False`).
+- **Status**: blocked on Gemini only — see Q-011 and `notes/m5_verification.md`.
+- **Done**: MongoDB Atlas is reachable (`PING_OK 1`; `MONGODB_URI` updated in
+  `backend/.env`) and created real session
+  `d94fca2d-120a-4b26-bded-819b9f4fc900`, but the audit ended `failed` because
+  the local `GEMINI_API_KEY` returns `403 PERMISSION_DENIED` (`Permission
+  denied on the service`, access to `generativelanguage.googleapis.com`).
+- **What is needed**: replace `GEMINI_API_KEY` in `backend/.env` with a key
+  that has access to `generativelanguage.googleapis.com` (an AI Studio key
+  starting with `AIza`, from https://aistudio.google.com/apikey; do not paste
+  it into chat).
 - **Then run**: `cd backend && uv run pytest tests/integration/test_audit_live_m5.py -m integration -v -s`
   and record the real session id, final status, and trajectory length in
   `notes/m5_verification.md`.
@@ -28,6 +33,8 @@ agent from implementing the next milestone unless explicitly noted.
   `MONGODB_URI` Actions secrets, so `eval.yml` cannot run.
 - **What is needed**: add both as repository secrets under
   **Settings → Secrets and variables → Actions**. Do not commit values.
+  `MONGODB_URI` is ready in `backend/.env`; `GEMINI_API_KEY` still needs a key
+  that passes the live Gemini check (see above).
 
 ### V2-M0 · Re-enable the Eval workflow in GitHub
 
@@ -75,6 +82,20 @@ agent from implementing the next milestone unless explicitly noted.
 ---
 
 ## Completed
+
+- **2026-12-20 · V2-M0 · MongoDB Atlas provisioned for local live verification.**
+  Atlas cluster `cluster0.sppdn9l.mongodb.net` (project FreightCheck, free M0
+  tier) is reachable. Network Access now includes `0.0.0.0/0` with the comment
+  `MVP: Cloud Run+GH Actions dynamic egress; accepted risk, env_setup.md 2.4`
+  (accepted risk per `freightcheck_environment_setup.md` §2.4; the existing
+  single-IP rules were left untouched). Database user `freightcheck` was
+  created with SCRAM auth and a generated strong password; the Atlas UI only
+  offered "Read and write to any database" (`readWriteAnyDatabase`), not a
+  database-scoped `readWrite` role — recorded as Q-012. `MONGODB_URI` was
+  written to `backend/.env` (gitignored, not committed) with all other lines
+  preserved; connectivity verified: `PING_OK 1`. The live M5 test now runs and
+  persists sessions, but the audit is still blocked by the Gemini 403 (Q-011,
+  `notes/m5_verification.md`).
 
 - **2026-12-20 · V2-M0 · Stabilise the baseline (agent-side work).**
   Committed the uncommitted v1 work in logical groups on `v2-overhaul`

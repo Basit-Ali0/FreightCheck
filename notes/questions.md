@@ -126,17 +126,29 @@ the bottom of the Open section).
 - **Blocking?**: yes for verifying the full eval workflow in GitHub; not for PR CI or local offline checks.
 - **Status**: open
 
-### Q-011: Live M5 verification blocked by forbidden Gemini key and unreachable MongoDB
+### Q-011: Live M5 verification blocked by Gemini 403 (MongoDB resolved)
 
 - **Raised**: 2026-12-20 during V2-M0
 - **Type**: environment
-- **Context**: V2-M0 requires M5 live verification with a real model key against the local stack (upload, audit, fetch session, trajectory). The configured local Gemini key returns `403 PERMISSION_DENIED` (`Permission denied on the service`), and the configured MongoDB URI does not answer `ping()` (`mongo_ping=False`), so the live test skips with `MongoDB not reachable for live /audit E2E test`.
+- **Context**: V2-M0 requires M5 live verification with a real model key against the local stack (upload, audit, fetch session, trajectory). MongoDB is now reachable (`PING_OK 1` against Atlas `cluster0.sppdn9l.mongodb.net`, database `freightcheck`) and the live test ran without skipping, creating session `d94fca2d-120a-4b26-bded-819b9f4fc900`. The configured `GEMINI_API_KEY` still returns `403 PERMISSION_DENIED` (`Permission denied on the service` on `generativelanguage.googleapis.com`) during `extract_all`, so the session ended `failed` with an empty trajectory (`iteration_count=0`, `tool_calls=0`, `planner_decisions=0`).
 - **Spec references**:
   - `freightcheck_roadmap.md` §V2-M0 Build: "Complete the M5 live verification with a real model key against the local stack: upload, audit, fetch session, trajectory. Record evidence in `notes/m5_verification.md`."
   - `freightcheck_roadmap.md` §V2-M0 Done when: "`notes/m5_verification.md` contains a real session id, its final status, and its trajectory length."
-- **What I did**: Ran the offline/non-live checks and recorded the blocker evidence and exact command in `notes/m5_verification.md`; did not fabricate a session id or claim live verification. No live thresholds or tests were loosened.
-- **What I need from a human**: Provide a valid Gemini API key with access to `generativelanguage.googleapis.com` and a reachable MongoDB URI for the local stack (or run the live test in an environment that has them), then run `cd backend && uv run pytest tests/integration/test_audit_live_m5.py -m integration -v -s` and record the real session id/status/trajectory length.
-- **Blocking?**: yes for the live-M5 DoD item; proceeding with the rest of V2-M0 in the meantime.
+- **What I did**: Ran the offline/non-live checks, provisioned Atlas access, ran the live test, and recorded the exact failure, session id, and trajectory counts in `notes/m5_verification.md`; did not fabricate a passing session id or claim live verification. No live thresholds or tests were loosened.
+- **What I need from a human**: Replace `GEMINI_API_KEY` in `backend/.env` (and later the GitHub Actions secret) with a valid Gemini API key that has access to `generativelanguage.googleapis.com` — an AI Studio key from https://aistudio.google.com/apikey, not an OAuth credential; do not paste it into chat. If a valid key still returns 403, enable the Generative Language API and check key restrictions in its Google Cloud project. Then run `cd backend && uv run pytest tests/integration/test_audit_live_m5.py -m integration -v -s` and record the passing session id/status/trajectory length.
+- **Blocking?**: yes for the live-M5 DoD item; not for the remaining V2-M0 baseline.
+- **Status**: open
+
+### Q-012: Atlas database user granted `readWriteAnyDatabase` instead of database-scoped `readWrite`
+
+- **Raised**: 2026-12-20 during V2-M0
+- **Type**: gap
+- **Context**: Environment Setup §2.4 says to create "a database user with read and write on one database". When adding the `freightcheck` user in this Atlas project, the Add/Edit Database User dialog offered only three built-in roles — Atlas admin, Read and write to any database, and Only read any database — and no database-scoped `readWrite` role was selectable.
+- **Spec references**:
+  - `freightcheck_environment_setup.md` §2.4: "**Database Access**: a database user with read and write on one database; strong generated password; copy it once."
+- **What I did**: Created user `freightcheck` with SCRAM password auth and the "Read and write to any database" role (`readWriteAnyDatabase`), no admin role. The cluster currently holds only the `freightcheck` database, so effective access for the app is the same; kept the user scoped by name and recorded the deviation here.
+- **What I need from a human**: Confirm whether to keep `readWriteAnyDatabase` for the MVP or replace it with a custom role / organization-level database-scoped role limited to `freightcheck` when available.
+- **Blocking?**: no
 - **Status**: open
 
 ---

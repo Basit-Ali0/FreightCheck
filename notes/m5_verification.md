@@ -2,29 +2,56 @@
 
 ## Status (2026-12-20, V2-M0)
 
-**Live verification is BLOCKED in this environment — no real session id yet.**
-The M5 DoD item requiring a real session id, final status, and trajectory
-length is **not verified**. Do not treat this file as passing evidence until
-the live section below is replaced with real output.
+**Live verification is BLOCKED at the model step — a real session exists, but
+it ended `failed` with an empty trajectory.** MongoDB is now reachable and the
+live test got past its skip guards; the configured Gemini key still returns
+`403 PERMISSION_DENIED`, so the M5 DoD (real session id, final status,
+trajectory length) is **not** satisfied. Do not treat this file as passing
+evidence.
 
-## Blocker evidence
+## Blocker evidence (2026-12-20)
 
-The local stack credentials are configured (values intentionally not printed),
-but both external services reject/unreachable:
+- **MongoDB — resolved**: Atlas cluster `cluster0.sppdn9l.mongodb.net`,
+  database `freightcheck`, user `freightcheck`. Connectivity check:
 
-- **Gemini**: a direct probe through `_raw_gemini_call` returns
-  `GeminiAPIError: 403 PERMISSION_DENIED` —
-  `Permission denied on the service` (`reason: ACCESS_DENIED`). A real key
-  with access to `generativelanguage.googleapis.com` is required.
-- **MongoDB**: `get_mongo_session_store().ping()` returns `False`.
+  ```text
+  PING_OK 1
+  ```
 
-Consequently the live test skips before calling the app:
+  The live test ran (no skip) and persisted a real session in
+  `audit_sessions`.
 
-```text
-cd backend && uv run pytest tests/integration/test_audit_live_m5.py -m integration -q
-SKIPPED [1] tests/integration/test_audit_live_m5.py:63: MongoDB not reachable for live /audit E2E test
-1 skipped
-```
+- **Gemini — still blocked**: the configured key returns:
+
+  ```text
+  GeminiAPIError: 403 PERMISSION_DENIED
+  {'error': {'code': 403, 'message': 'Permission denied on the service.',
+   'status': 'PERMISSION_DENIED', ... 'reason': 'ACCESS_DENIED',
+   ... 'service': 'generativelanguage.googleapis.com'}}
+  ```
+
+  A valid Gemini API key with access to `generativelanguage.googleapis.com`
+  is required.
+
+## Live attempt (not passing evidence)
+
+Ran on 2026-12-20 from commit `188f1fd` with
+`cd backend && uv run pytest tests/integration/test_audit_live_m5.py -m integration -v -s`.
+
+- **Result**: FAILED —
+  `AssertionError: Live audit ended with status='failed'; expected complete or awaiting_review`
+- **Session id**: `d94fca2d-120a-4b26-bded-819b9f4fc900`
+- **Final status**: `failed`
+- **Trajectory length**: `iteration_count=0`, `tool_calls=0`,
+  `planner_decisions=0`
+- **Tokens used**: `0`
+- **Elapsed**: `0 ms` recorded by the agent (`created_at` 18:08:06.702Z →
+  `completed_at` 18:08:09.814Z, ~3.1 s wall)
+- **Error stored on session**: `Agent crashed unexpectedly. Check server logs.`
+  (root cause in the server log: the Gemini 403 above)
+- **What completed**: `POST /upload` → 200, `POST /audit` → 201,
+  `GET /sessions/:id/trajectory` → 200 with `status=failed`. Failure occurred
+  in `extract_all`, before any tool calls or planner decisions.
 
 ## Non-live (CI / local without live credentials)
 
