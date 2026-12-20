@@ -11,8 +11,51 @@ agent from implementing the next milestone unless explicitly noted.
 
 ## Open
 
-_No open manual steps. All M0–M3 items are resolved. New items will land
-here as later milestones surface them._
+### V2-M0 · Live M5 verification credentials (local stack)
+
+- **Status**: blocked — see Q-011 and `notes/m5_verification.md`.
+- **What is needed**: a valid `GEMINI_API_KEY` with access to
+  `generativelanguage.googleapis.com` (current local key returns
+  `403 PERMISSION_DENIED`) and a reachable `MONGODB_URI` (current ping returns
+  `False`).
+- **Then run**: `cd backend && uv run pytest tests/integration/test_audit_live_m5.py -m integration -v -s`
+  and record the real session id, final status, and trajectory length in
+  `notes/m5_verification.md`.
+
+### V2-M0 · Add model and database secrets to GitHub
+
+- **Status**: open — Q-010. The repository has no `GEMINI_API_KEY` or
+  `MONGODB_URI` Actions secrets, so `eval.yml` cannot run.
+- **What is needed**: add both as repository secrets under
+  **Settings → Secrets and variables → Actions**. Do not commit values.
+
+### V2-M0 · Re-enable the Eval workflow in GitHub
+
+- **Status**: open — Q-010. The `Eval` workflow is currently disabled for
+  inactivity (`disabled_inactivity`).
+- **What is needed**: re-enable it in the Actions tab, then trigger one
+  manual run (default cost cap `$2`) or add the `run-evals` label to a PR and
+  confirm `summary.md` is posted and the job result matches the report.
+
+### V2-M0 · Enable branch protection on `main`
+
+- **Status**: open.
+- **What is needed**: require the CI checks **Backend lint + typecheck** and
+  **Frontend lint + typecheck + test + build** on `main` before merge.
+
+### V2-M0 · Review and merge the `v2-overhaul` pull request
+
+- **Status**: open. The PR is opened but must not be merged by the agent.
+- **What is needed**: review the commits and merge only after CI is green and
+  the human tasks above are done.
+
+### V2-M0 · Confirm the evaluation smoke-subset sequencing decision
+
+- **Status**: open — Q-009. V2-M0 used the existing mocked eval smoke as
+  offline evidence; the v2 recorded-response replay smoke depends on
+  V2-M1/M2 artifacts.
+- **What is needed**: confirm this is acceptable for V2-M0, or specify
+  additional offline smoke evidence before V2-M1.
 
 ---
 
@@ -32,6 +75,19 @@ here as later milestones surface them._
 ---
 
 ## Completed
+
+- **2026-12-20 · V2-M0 · Stabilise the baseline (agent-side work).**
+  Committed the uncommitted v1 work in logical groups on `v2-overhaul`
+  (backend schemas/agent/API, SSE streaming + review resolution, frontend
+  redesign, CI/deployment config, env docs, Playwright e2e setup, eval harness
+  cost cap and lint/typecheck baseline). Ignored `scratch/`, logs, generated
+  Playwright reports, and the placeholder screenshot; archived the v1 handoff
+  in `docs-archive/`. Fixed `eval.yml` to manual dispatch / `run-evals` label
+  only with a default `$2` cost cap, added `--max-cost-usd` incomplete-run
+  handling to the harness, and wrote `notes/eval_log.md` plus updated
+  `notes/questions.md` and `notes/m5_verification.md`. Remaining human actions
+  are under **Open** above (secrets, workflow re-enable, branch protection,
+  PR review/merge, and live M5 credentials).
 
 - **2026-04-18 · M0-1 · Push repo to GitHub.** Remote added at
   `https://github.com/Basit-Ali0/FreightCheck.git`; CI run

@@ -99,6 +99,46 @@ the bottom of the Open section).
 - **Blocking?**: no
 - **Status**: resolved
 
+### Q-009: V2-M0 "evaluation smoke subset" vs v2 replay-smoke sequencing
+
+- **Raised**: 2026-12-20 during V2-M0
+- **Type**: conflict
+- **Context**: V2-M0's definition of done says "The evaluation smoke subset passes", while Evaluation Spec §4 defines that smoke as the offline recorded-response replay check (`--subset smoke --mode replay` over 10 committed shipments) and makes it the every-PR CI check. The baseline has only the v1 live-Gemini harness; replay mode, cassettes, the v2 dataset/smoke shipments, and the v2 CLI flags are V2-M1/V2-M2 deliverables. Implementing them now would start later milestones.
+- **Spec references**:
+  - `freightcheck_roadmap.md` §V2-M0 Done when: "The evaluation smoke subset passes and `notes/eval_log.md` has a first dated entry."
+  - `freightcheck_evaluation_spec.md` §3.1 CLI: "Offline smoke check (recorded responses only) `python -m eval.run --subset smoke --mode replay`"; §4 CI: replay smoke runs the full agent on the 10 committed shipments with recorded responses.
+  - `freightcheck_roadmap.md` §V2-M1 (dataset) and §V2-M2 (LLM layer: `live`/`record`/`replay` modes and cassette store).
+- **What I did**: Used the existing mocked suite smoke test (`backend/tests/eval/test_suite_smoke_mocked.py`, 1 passed) as V2-M0 offline harness evidence and recorded it in `notes/eval_log.md` without pretending it is the v2 cassette replay. For the V2-M0 workflow requirement I implemented only the spec'd `--max-cost-usd` flag plus incomplete/regression failure handling in the baseline CLI; I did not invent `--subset`, `--mode`, `--tier`, `--split`, `--record`, `--publish`, `--resume`, cassettes, or smoke shipments. No threshold changed.
+- **What I need from a human**: Confirm the baseline mocked smoke is acceptable evidence for V2-M0 given the sequencing, or specify what offline smoke evidence must exist before V2-M1/M2.
+- **Blocking?**: no for the remaining V2-M0 baseline work; it does block claiming the v2 replay-smoke DoD literally.
+- **Status**: open
+
+### Q-010: GitHub Actions evaluation secrets missing and Eval workflow disabled
+
+- **Raised**: 2026-12-20 during V2-M0
+- **Type**: environment
+- **Context**: The full evaluation workflow needs repository secrets; none are configured, so the old nightly/path-filtered workflow failed on every run and GitHub disabled it for inactivity. The agent cannot add repository secrets or re-enable the workflow.
+- **Spec references**:
+  - `freightcheck_roadmap.md` §V2-M0 Human tasks: "add model and database secrets to GitHub; re-enable the Eval workflow in GitHub (it was disabled for inactivity); enable branch protection on `main` requiring the CI checks; merge the PR after review."
+  - `freightcheck_evaluation_spec.md` §4 CI: full eval runs only on manual dispatch or `run-evals` label with default cost cap $2.
+- **What I did**: Rewrote `eval.yml` to manual-dispatch/label only with a default `$2` cost cap and an explicit secrets guard that names missing secrets without printing values. Recorded the missing-secret/re-enable tasks in `notes/manual_steps.md` and `notes/eval_log.md`.
+- **What I need from a human**: Add `GEMINI_API_KEY` and `MONGODB_URI` repository secrets, re-enable the Eval workflow, and trigger a manual/label run to confirm.
+- **Blocking?**: yes for verifying the full eval workflow in GitHub; not for PR CI or local offline checks.
+- **Status**: open
+
+### Q-011: Live M5 verification blocked by forbidden Gemini key and unreachable MongoDB
+
+- **Raised**: 2026-12-20 during V2-M0
+- **Type**: environment
+- **Context**: V2-M0 requires M5 live verification with a real model key against the local stack (upload, audit, fetch session, trajectory). The configured local Gemini key returns `403 PERMISSION_DENIED` (`Permission denied on the service`), and the configured MongoDB URI does not answer `ping()` (`mongo_ping=False`), so the live test skips with `MongoDB not reachable for live /audit E2E test`.
+- **Spec references**:
+  - `freightcheck_roadmap.md` §V2-M0 Build: "Complete the M5 live verification with a real model key against the local stack: upload, audit, fetch session, trajectory. Record evidence in `notes/m5_verification.md`."
+  - `freightcheck_roadmap.md` §V2-M0 Done when: "`notes/m5_verification.md` contains a real session id, its final status, and its trajectory length."
+- **What I did**: Ran the offline/non-live checks and recorded the blocker evidence and exact command in `notes/m5_verification.md`; did not fabricate a session id or claim live verification. No live thresholds or tests were loosened.
+- **What I need from a human**: Provide a valid Gemini API key with access to `generativelanguage.googleapis.com` and a reachable MongoDB URI for the local stack (or run the live test in an environment that has them), then run `cd backend && uv run pytest tests/integration/test_audit_live_m5.py -m integration -v -s` and record the real session id/status/trajectory length.
+- **Blocking?**: yes for the live-M5 DoD item; proceeding with the rest of V2-M0 in the meantime.
+- **Status**: open
+
 ---
 
 ## Resolved
